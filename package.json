@@ -1,0 +1,17 @@
+{
+  "name": "winter",
+  "version": "1.0.0",
+  "description": "Зимние забавы — интерактивные упражнения для детей с РАС",
+  "scripts": {
+    "test": "node test/run.mjs",
+    "start": "python3 -m http.server 8000 --bind 0.0.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Evil-Pinguin/winter.git"
+  },
+  "author": "",
+  "devDependencies": {
+    "happy-dom": "^21.0.4"
+  }
+}
