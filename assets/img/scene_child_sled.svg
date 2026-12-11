@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="560" viewBox="0 0 800 560">
-  <rect width="800" height="560" rx="28" fill="#f2f9ff"/>
-  <ellipse cx="400" cy="470" rx="330" ry="60" fill="#e3f1fd"/>
-  <circle cx="400" cy="235" r="150" fill="#ffffff" stroke="#cfe8fb" stroke-width="8"/>
-  <text x="400" y="285" font-size="150" text-anchor="middle">🧒</text>
-  <text x="400" y="430" font-size="44" font-weight="bold" fill="#0369a1" text-anchor="middle" font-family="Arial, sans-serif">Ребёнок на санках</text>
-  <text x="400" y="505" font-size="26" fill="#8aa2b8" text-anchor="middle" font-family="Arial, sans-serif">иллюстрация готовится</text>
-</svg>

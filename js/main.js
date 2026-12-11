@@ -1,6 +1,6 @@
 /** Главный модуль: меню, роутер экранов, PECS-панель, уровень сложности. */
 import { Voice } from './audio.js';
-import { h, guardClick, showCompletion } from './ui.js';
+import { h, guardClick, showCompletion, clearLater } from './ui.js';
 import { ORDER, nextId } from './data.js';
 
 import ex1 from './exercises/ex1.js';
@@ -71,7 +71,12 @@ function renderMenu() {
   const menu = h('div', { class: 'menu' },
     h('div', { class: 'menu-hero' },
       h('h1', {}, '❄️ ЗИМНИЕ ЗАБАВЫ'),
-      h('p', {}, 'Интерактивные упражнения: зимние предметы и развлечения')
+      h('p', {}, 'Интерактивные упражнения: зимние предметы и развлечения'),
+      (() => {
+        const b = h('button', { class: 'btn btn-green btn-start', type: 'button' }, 'НАЧАТЬ ▶');
+        guardClick(b, () => go('ex1'));
+        return b;
+      })()
     ),
 
     h('div', { class: 'diff-toggle' },
@@ -86,6 +91,8 @@ function renderMenu() {
         return b;
       })()
     ),
+
+    h('div', { class: 'menu-choose' }, 'Или выбери упражнение:'),
 
     h('div', { class: 'ex-list' },
       ORDER.map((id) => {
@@ -125,6 +132,7 @@ function updateChip() {
 /* ---------- Роутер ---------- */
 function go(id) {
   Voice.stop();
+  clearLater();
   current = id;
 
   const screen = document.getElementById('screen');

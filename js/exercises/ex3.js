@@ -1,9 +1,10 @@
 /** Упражнение 3. «НАЙДИ ТАКУЮ ЖЕ КАРТИНКУ» — соотнесение образцов. */
 import { Voice } from '../audio.js';
-import { h, guardClick, mountControls, correct, wrong } from '../ui.js';
+import { h, guardClick, mountControls, correct, wrong, later, cancelLater } from '../ui.js';
 import { IMG, NAMES, EX3_ROUNDS } from '../data.js';
 
 const INSTR = 'Найди такую же картинку.';
+const AUTO_NEXT = 2400;
 
 function rotate(arr, k) {
   const n = arr.length;
@@ -20,11 +21,14 @@ export default {
   mount(screen, ctx) {
     let idx = 0;
     let answered = false;
+    let advTimer = null;
 
     const stage = h('div', { class: 'stage' });
     screen.append(stage);
 
     let api = null;
+
+    const cancelAdv = () => { cancelLater(advTimer); advTimer = null; };
 
     function roundData() {
       const r = EX3_ROUNDS[idx];
@@ -34,12 +38,20 @@ export default {
         const w = r.pool[(idx + i) % r.pool.length];
         if (w !== r.sample && !wrongs.includes(w)) wrongs.push(w);
       }
-      // добираем из пула, если вдруг не хватило
       for (const w of r.pool) {
         if (wrongs.length >= wrongCount) break;
         if (w !== r.sample && !wrongs.includes(w)) wrongs.push(w);
       }
       return { sample: r.sample, options: rotate([r.sample, ...wrongs], idx) };
+    }
+
+    function advance() {
+      cancelAdv();
+      idx += 1;
+      if (idx >= EX3_ROUNDS.length) { ctx.complete('ex3'); return; }
+      answered = false;
+      render();
+      Voice.speak(INSTR);
     }
 
     function render() {
@@ -69,6 +81,8 @@ export default {
             correct(card);
             Voice.speak([name, 'Да! Одинаковые! Молодец!']);
             api.setNextVisible(true);
+            // сами идём к следующему раунду
+            advTimer = later(() => { advTimer = null; if (answered) advance(); }, AUTO_NEXT);
           } else {
             wrong(card, ctx, { speakText: [name, 'Попробуй ещё.'] });
           }
@@ -79,13 +93,7 @@ export default {
 
       api = mountControls(ctx, {
         repeat: () => Voice.speak(INSTR),
-        onNext: () => {
-          idx += 1;
-          if (idx >= EX3_ROUNDS.length) { ctx.complete('ex3'); return; }
-          answered = false;
-          render();
-          Voice.speak(INSTR);
-        },
+        onNext: () => advance(),
         showNext: answered,
         nextLabel: 'ДАЛЬШЕ',
       });

@@ -1,6 +1,6 @@
 /** Упражнение 5. «ПОМОГИ СНЕГОВИКУ» — сборка снеговика из деталей. */
 import { Voice } from '../audio.js';
-import { h, guardClick, mountControls, confetti } from '../ui.js';
+import { h, guardClick, mountControls, confetti, later, cancelLater } from '../ui.js';
 import { IMG, SNOWMAN_PARTS } from '../data.js';
 
 const INTRO = 'Давай соберём снеговика!';
@@ -16,6 +16,7 @@ export default {
     const placed = new Set();
     let stageIdx = 0;          // индекс текущей нужной детали
     let finished = false;
+    let advTimer = null;
 
     const stage = h('div', { class: 'stage' });
     screen.append(stage);
@@ -107,6 +108,8 @@ export default {
       confetti(screen);
       Voice.speak([DONE_PHRASE, 'Молодец!']);
       api.setNextVisible(true);
+      // сами переходим к следующему упражнению — кнопку нажимать необязательно
+      advTimer = later(() => { advTimer = null; ctx.complete('ex5'); }, 3600);
     }
 
     function place(part) {
@@ -181,7 +184,7 @@ export default {
         else if (finished) Voice.speak(DONE_PHRASE);
         else Voice.speak(currentPart().instr);
       },
-      onNext: () => ctx.complete('ex5'),
+      onNext: () => { cancelLater(advTimer); advTimer = null; ctx.complete('ex5'); },
       showNext: false,
       nextLabel: 'ДАЛЬШЕ',
     });

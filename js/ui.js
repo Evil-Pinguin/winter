@@ -34,6 +34,30 @@ export function guardClick(el, fn) {
   return el;
 }
 
+/* ---------- Отложенные переходы (автопереход между заданиями) ---------- */
+let pendingTimers = [];
+
+/** Планирует выполнение fn через ms; таймер отменяется при смене экрана. */
+export function later(fn, ms) {
+  const id = setTimeout(() => {
+    pendingTimers = pendingTimers.filter((t) => t !== id);
+    fn();
+  }, ms);
+  pendingTimers.push(id);
+  return id;
+}
+
+export function cancelLater(id) {
+  if (id == null) return;
+  clearTimeout(id);
+  pendingTimers = pendingTimers.filter((t) => t !== id);
+}
+
+export function clearLater() {
+  for (const id of pendingTimers) clearTimeout(id);
+  pendingTimers = [];
+}
+
 /* ---------- Нижняя панель управления ---------- */
 /**
  * spec: {
@@ -185,4 +209,8 @@ export function showCompletion(ctx, exId) {
   screen.append(finish);
   confetti(screen);
   Voice.speak(['Молодец!', 'Ты справился с упражнением!']);
+
+  // Упражнения идут по очереди: через короткую паузу — само следующее.
+  // Кнопки на экране остаются — нажимать их необязательно.
+  if (next) later(() => ctx.go(next), 3600);
 }

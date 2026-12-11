@@ -1,9 +1,11 @@
 /** Упражнение 2. «ЧТО ДЕЛАЕТ РЕБЁНОК?» — режимы «Знакомство» и «Выбор». */
 import { Voice } from '../audio.js';
-import { h, guardClick, mountControls, correct, wrong } from '../ui.js';
+import { h, guardClick, mountControls, correct, wrong, later, cancelLater } from '../ui.js';
 import { IMG, NAMES, EX2_LEARN, EX2_ROUNDS } from '../data.js';
 
 const LEARN_INSTR = 'Нажми на картинку. Послушай, что делает ребёнок.';
+const AUTO_SWITCH = 2000;   // пауза перед авто-переходом «Знакомство» → «Выбор»
+const AUTO_ROUND = 2400;    // пауза перед авто-переходом к следующему заданию
 
 export default {
   id: 'ex2',
@@ -15,6 +17,9 @@ export default {
     let mode = 'learn';      // 'learn' | 'choice'
     let idx = 0;             // номер задания в режиме «Выбор»
     let answered = false;
+    let advTimer = null;
+
+    const visited = new Set();
 
     const stage = h('div', { class: 'stage' });
     screen.append(stage);
@@ -27,24 +32,32 @@ export default {
       return mode === 'learn' ? LEARN_INSTR : curRound().phrase;
     }
 
+    function cancelAdv() { cancelLater(advTimer); advTimer = null; }
+
+    function goChoice() {
+      cancelAdv();
+      mode = 'choice';
+      idx = 0;
+      answered = false;
+      render();
+      Voice.speak(curRound().phrase);
+    }
+
+    function nextRound() {
+      cancelAdv();
+      idx += 1;
+      if (idx >= EX2_ROUNDS.length) { ctx.complete('ex2'); return; }
+      answered = false;
+      render();
+      Voice.speak(curRound().phrase);
+    }
+
     function renderControls() {
       api = mountControls(ctx, {
         repeat: () => Voice.speak(instruction()),
         onNext: () => {
-          if (mode === 'learn') {
-            // «ДАЛЬШЕ» из знакомства переводит в режим выбора
-            mode = 'choice';
-            idx = 0;
-            answered = false;
-            render();
-            Voice.speak(curRound().phrase);
-          } else {
-            idx += 1;
-            if (idx >= EX2_ROUNDS.length) { ctx.complete('ex2'); return; }
-            answered = false;
-            render();
-            Voice.speak(curRound().phrase);
-          }
+          if (mode === 'learn') goChoice();
+          else nextRound();
         },
         showNext: mode === 'learn' || answered,
         nextLabel: 'ДАЛЬШЕ',
@@ -56,11 +69,14 @@ export default {
       guardClick(b, () => {
         if (mode === value) return;
         Voice.stop();
-        mode = value;
-        answered = false;
-        if (value === 'choice') idx = 0;
-        render();
-        Voice.speak(instruction());
+        if (value === 'choice') goChoice();
+        else {
+          cancelAdv();
+          mode = 'learn';
+          answered = false;
+          render();
+          Voice.speak(instruction());
+        }
       });
       return b;
     }
@@ -77,6 +93,11 @@ export default {
           card.classList.add('lifted');
           setTimeout(() => card.classList.remove('lifted'), 1100);
           Voice.speak(it.phrase);
+          visited.add(it.key);
+          // все три действия рассмотрены — сами переходим к режиму «Выбор»
+          if (visited.size === EX2_LEARN.length && mode === 'learn' && !advTimer) {
+            advTimer = later(() => { advTimer = null; if (mode === 'learn') goChoice(); }, AUTO_SWITCH);
+          }
         });
         grid.append(card);
       }
@@ -111,6 +132,8 @@ export default {
             answered = true;
             correct(card, `Правильно! ${r.answer} Молодец!`);
             api.setNextVisible(true);
+            // сами идём дальше — кнопку нажимать не нужно
+            advTimer = later(() => { advTimer = null; if (answered) nextRound(); }, AUTO_ROUND);
           } else {
             wrong(card, ctx, { speakText: 'Попробуй ещё.' });
           }

@@ -1,7 +1,9 @@
 /** Упражнение 4. «ЧТО НУЖНО ДЛЯ ИГРЫ?» — связь предмета и развлечения. */
 import { Voice } from '../audio.js';
-import { h, guardClick, mountControls, correct, wrong } from '../ui.js';
+import { h, guardClick, mountControls, correct, wrong, later, cancelLater } from '../ui.js';
 import { IMG, NAMES, LABELS, EX4_ROUNDS } from '../data.js';
+
+const AUTO_NEXT = 2400;
 
 export default {
   id: 'ex4',
@@ -12,11 +14,23 @@ export default {
   mount(screen, ctx) {
     let idx = 0;
     let answered = false;
+    let advTimer = null;
 
     const stage = h('div', { class: 'stage' });
     screen.append(stage);
 
     let api = null;
+
+    const cancelAdv = () => { cancelLater(advTimer); advTimer = null; };
+
+    function advance() {
+      cancelAdv();
+      idx += 1;
+      if (idx >= EX4_ROUNDS.length) { ctx.complete('ex4'); return; }
+      answered = false;
+      render();
+      Voice.speak(EX4_ROUNDS[idx].question);
+    }
 
     function render() {
       stage.innerHTML = '';
@@ -39,6 +53,8 @@ export default {
             correct(card);
             Voice.speak([name, 'Правильно! Молодец!']);
             api.setNextVisible(true);
+            // сами идём к следующему заданию
+            advTimer = later(() => { advTimer = null; if (answered) advance(); }, AUTO_NEXT);
           } else {
             wrong(card, ctx, { speakText: [name, 'Попробуй ещё.'] });
           }
@@ -49,13 +65,7 @@ export default {
 
       api = mountControls(ctx, {
         repeat: () => Voice.speak(r.question),
-        onNext: () => {
-          idx += 1;
-          if (idx >= EX4_ROUNDS.length) { ctx.complete('ex4'); return; }
-          answered = false;
-          render();
-          Voice.speak(EX4_ROUNDS[idx].question);
-        },
+        onNext: () => advance(),
         showNext: answered,
         nextLabel: 'ДАЛЬШЕ',
       });

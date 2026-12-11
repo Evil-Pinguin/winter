@@ -13,11 +13,11 @@ export const IMG = {
   child: 'assets/img/child.png',
   eyes: 'assets/img/eyes.svg',
   buttons: 'assets/img/buttons.svg',
-  sceneSledding: 'assets/img/scene_sledding.svg',
-  sceneBuild: 'assets/img/scene_build.svg',
-  sceneSnowballs: 'assets/img/scene_snowballs.svg',
-  sceneHill: 'assets/img/scene_hill.svg',
-  sceneChildSled: 'assets/img/scene_child_sled.svg',
+  sceneSledding: 'assets/img/scene_sledding.png',
+  sceneBuild: 'assets/img/scene_build.png',
+  sceneSnowballs: 'assets/img/scene_snowballs.png',
+  sceneHill: 'assets/img/scene_hill.png',
+  sceneChildSled: 'assets/img/scene_child_sled.png',
 };
 
 /** Названия предметов (для озвучки при нажатии). */
