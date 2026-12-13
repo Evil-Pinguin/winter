@@ -116,6 +116,14 @@ eq(verEl.textContent, APP.version, 'метка сборки совпадает �
 ok(/^v\d+ · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(APP.version), 'формат «v9 · 12.11.2026 23:55»');
 ok(APP.voiceKeys.length >= 10, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
 ok(APP.imgKeys.length >= 21, 'в сборку встроены картинки: ' + APP.imgKeys.length);
+const needClips = [
+  'катается на санках', 'лепит снеговика', 'играет в снежки',
+  'снеговик на горке', 'ребёнок на санках', 'давай соберём снеговика',
+  'ура снеговик готов', 'шар', 'голова', 'нос'
+];
+for (const k of needClips) {
+  ok(APP.voiceKeys.includes(k), 'MP3-клип есть: ' + k);
+}
 
 // витрина озвучивает названия
 await tap($$('.showcase .mini')[0], 'витрина: санки');
