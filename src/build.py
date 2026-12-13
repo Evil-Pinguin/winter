@@ -11,8 +11,9 @@
   {{JS}}     — src/app.js
   {{VERSION}}— метка сборки вида «v1 · 12.11.2026 08:30»
 
-Запуск:  python3 src/build.py
+Запуск:  python3 src/build.py [--out public/index.html]
 После правок в src/ всегда пересобирайте.
+Флаг --out нужен Vercel (см. vercel.json); без него результат — index.html в корне.
 """
 import base64
 import io
@@ -112,6 +113,17 @@ def build_voice() -> str:
 
 
 def main() -> int:
+    # необязательный флаг: --out <путь> (для Vercel: --out public/index.html)
+    out_path = os.path.join(ROOT, 'index.html')
+    argv = sys.argv[1:]
+    if '--out' in argv:
+        i = argv.index('--out')
+        if i + 1 >= len(argv):
+            print('после --out нужен путь', file=sys.stderr)
+            return 1
+        target = argv[i + 1]
+        out_path = target if os.path.isabs(target) else os.path.join(ROOT, target)
+
     for req in ('index.template.html', 'styles.css', 'app.js'):
         if not os.path.exists(os.path.join(SRC, req)):
             print('нет файла src/' + req, file=sys.stderr)
@@ -138,7 +150,7 @@ def main() -> int:
         print('не подставлены:', left, file=sys.stderr)
         return 1
 
-    out_path = os.path.join(ROOT, 'index.html')
+    os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write(html)
 

@@ -1,0 +1,8 @@
+# Не нужно на Vercel (сборка идёт из src/ + assets/, результат — public/)
+node_modules
+test
+tests
+public
+serve.py
+*.log
+.DS_Store
