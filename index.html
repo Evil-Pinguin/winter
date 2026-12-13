@@ -363,28 +363,37 @@ body.no-captions .card .label { display: none; }
   left: 50%;
   bottom: clamp(6px, 1.4vmin, 18px);
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  /* ширина подбирается под высоту сцены (container query) — снеговик
-     всегда целиком, без обрезки шапки; вторая строка — для браузеров
-     без контейнерных единиц */
+  /* пропорции снеговика1 : 2.62 (шина : высота); ширина подбирается
+     под высоту сцены — снеговик всегда целиком, основание внизу,
+     шапка сверху. Вторая строка ширины — для браузеров без cqh */
   width: min(46%, 300px);
-  width: min(46%, 300px, calc(86cqh / 1.54));
+  width: min(46%, 300px, calc(86cqh / 2.62));
+  aspect-ratio: 1 / 2.62;
 }
+/* каждая деталь — жёстко по позиции снизу (base0, шар34, голова57,
+   шапка73 % высоты стопки): порядок не зависит от потока и отсортировать
+   нельзя — основание внизу, шапка на голове */
 .part {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   transition: opacity 0.4s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.part.hidden, .face-part.hidden {
+.part.hidden {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.2);
+  pointer-events: none;
+}
+.face-part.hidden {
   opacity: 0;
   transform: scale(0.2);
   pointer-events: none;
 }
 .part img { display: block; width: 100%; }
-.part-base { width: 100%; }
-.mid-wrap { position: relative; width: 71%; margin-top: -13%; }
-.head-wrap { position: relative; width: 47%; margin-top: -12%; }
-.part-hat { width: 56%; margin-top: -112%; transform-origin: 50% 100%; }
+.part-base { bottom: 0; width: 100%; }
+.mid-wrap { bottom: 34%; width: 71%; }
+.head-wrap { bottom: 57%; width: 47%; }
+.part-hat { bottom: 73%; width: 56%; transform-origin: 50% 100%; }
 .face-part {
   position: absolute;
   transition: opacity 0.4s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -393,6 +402,7 @@ body.no-captions .card .label { display: none; }
 .face-nose { width: 14%; left: 37%; top: 36%; transform: rotate(45deg); }
 .face-nose.hidden { transform: rotate(45deg) scale(0.2); }
 .face-smile { width: 42%; left: 29%; top: 62%; opacity: 0; pointer-events: none; }
+.face-smile svg { display: block; width: 100%; height: auto; }
 .snowman-scene.done .face-smile { opacity: 1; }
 .body-buttons { width: 10%; left: 45%; top: 26%; }
 
@@ -761,7 +771,7 @@ const VOICE = {
 (function () {
   'use strict';
 
-  const BUILD_MARK = 'v1 · 13.12.2026 13:22';
+  const BUILD_MARK = 'v1 · 13.12.2026 13:43';
 
   /* ---------- Данные темы ---------- */
   const NAMES = {
