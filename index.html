@@ -746,7 +746,7 @@ const VOICE = {
 (function () {
   'use strict';
 
-  const BUILD_MARK = 'v1 · 13.12.2026 07:57';
+  const BUILD_MARK = 'v1 · 13.12.2026 08:13';
 
   /* ---------- Данные темы ---------- */
   const NAMES = {
@@ -887,6 +887,35 @@ const VOICE = {
     let releaseCurrent = null;
     const tts = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
+    /* Голос всегда женский и доброжелательный: берём русский голос,
+       среди них — по имени (женский), мужские исключаем. */
+    let cachedVoice = null;
+    let voicesReady = false;
+    const FEMALE = /(alena|anna|katya|ekaterina|elena|irina|svetlana|maria|olga|natasha|nadezhda|yana|victoria|tatiana|tatyana|milena|mila|lyudmila|galina|vera|nina|zhenya|yulia|julia|sofia|sarah|aleta|alyssa|google|female|женск)/i;
+    const MALE = /(maxim|alexander|alexey|pavel|paul|sergey|dmitry|dmitri|ivan|yuri|boris|kirill|nikita|andrey|georgy|lev|male|мужск)/i;
+
+    function pickVoice() {
+      if (voicesReady) return cachedVoice;
+      let vs = [];
+      try { vs = speechSynthesis.getVoices() || []; } catch (e) { /* ignore */ }
+      if (!vs.length) return null;
+      const ru = vs.filter((v) => /^ru/i.test(v.lang || ''));
+      const pool = ru.length ? ru : vs;
+      const notMale = pool.filter((v) => !MALE.test(v.name || ''));
+      cachedVoice = notMale.find((v) => FEMALE.test(v.name || '')) ||
+        notMale[0] || pool[0] || null;
+      voicesReady = true;
+      return cachedVoice;
+    }
+    try {
+      if (tts && typeof speechSynthesis.addEventListener === 'function') {
+        speechSynthesis.addEventListener('voiceschanged', () => {
+          voicesReady = false;
+          cachedVoice = null;
+        });
+      }
+    } catch (e) { /* ignore */ }
+
     function stop() {
       token += 1;
       if (releaseCurrent) { const r = releaseCurrent; releaseCurrent = null; r(); }
@@ -904,6 +933,8 @@ const VOICE = {
           u.lang = 'ru-RU';
           u.rate = settings.rate;
           u.pitch = 1.2;
+          const v = pickVoice();
+          if (v) u.voice = v;
           u.onend = fin;
           u.onerror = fin;
           speechSynthesis.speak(u);
@@ -1133,7 +1164,7 @@ const VOICE = {
     const strip = h('div', { class: 'showcase' });
     SHOWCASE.forEach((k) => {
       const m = h('button', { class: 'mini', type: 'button', 'aria-label': LABELS[k] || k },
-        h('img', { src: IMG[k], alt: '' }));
+        h('img', { src: imgSrc(k), alt: '' }));
       guard(m, () => Speech.speak(NAMES[k]));
       strip.append(m);
     });
@@ -1147,7 +1178,7 @@ const VOICE = {
     SECTIONS.forEach((s, si) => {
       const done = sectionDone(s);
       const card = h('button', { class: 'section-card', type: 'button' },
-        h('img', { src: IMG[s.icon], alt: '' }),
+        h('img', { src: imgSrc(s.icon), alt: '' }),
         h('div', { class: 'sec-body' },
           h('div', { class: 'sec-title' }, s.title),
           h('div', { class: 'sec-sub' }, done ? 'Пройден · ' + s.levels.length + ' ур.' : s.levels.length + ' ур. · ' + s.sub)
@@ -1169,12 +1200,20 @@ const VOICE = {
     app.append(root);
   }
 
+  /** Доступ к встроенным картинкам: в данных ключи camelCase (sceneSledding),
+   *  файлы — с подчёркиванием (scene_sledding); нормализуем оба варианта. */
+  function imgSrc(key) {
+    if (IMG[key]) return IMG[key];
+    const snake = String(key).replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+    return IMG[snake] || '';
+  }
+
   /* ---------- Лента ПЕКС ---------- */
   function pecsStrip() {
     const wrap = h('div', { class: 'pecs' });
     PECS_CARDS.forEach((p) => {
       const c = h('button', { class: 'pecs-card', type: 'button' },
-        h('img', { src: IMG[p.img], alt: '' }),
+        h('img', { src: imgSrc(p.img), alt: '' }),
         h('span', {}, p.label)
       );
       guard(c, () => Speech.speak(p.label + '.'));
@@ -1187,7 +1226,7 @@ const VOICE = {
   function picCard(key, opts) {
     const o = opts || {};
     const card = h('button', { class: 'card' + (o.cls ? ' ' + o.cls : ''), type: 'button' },
-      h('img', { src: IMG[key], alt: '' }),
+      h('img', { src: imgSrc(key), alt: '' }),
       o.noLabel ? null : h('span', { class: 'label' }, LABELS[key] || key),
       h('span', { class: 'check' }, '✓')
     );
@@ -1339,7 +1378,7 @@ const VOICE = {
       scene.append(h('div', { class: 'sample-wrap' },
         h('div', { class: 'sample' },
           h('span', { class: 'badge' }, 'ОБРАЗЕЦ'),
-          h('img', { src: IMG[lvl.sample], alt: '' })
+          h('img', { src: imgSrc(lvl.sample), alt: '' })
         )));
 
       const grid = h('div', { class: 'cards ' + (ordered.length === 3 ? 'cols-3' : 'cols-2') });
@@ -1406,7 +1445,7 @@ const VOICE = {
       const area = h('div', { class: 'snowman-area' });
       const sc = h('div', { class: 'snowman-scene' });
       const stack = h('div', { class: 'snowman-stack' });
-      const mkImg = (k) => h('img', { src: IMG[k], alt: '' });
+      const mkImg = (k) => h('img', { src: imgSrc(k), alt: '' });
 
       const base = h('div', { class: 'part part-base' }, mkImg('snowball'));
       const buttonsEl = h('div', { class: 'face-part body-buttons hidden' }, mkImg('buttons'));
@@ -1428,7 +1467,7 @@ const VOICE = {
       const tiles = {};
       SNOWMAN_STEPS.forEach((st) => {
         const tile = h('button', { class: 'pool-tile', type: 'button' },
-          h('img', { src: IMG[st.img], alt: '' }),
+          h('img', { src: imgSrc(st.img), alt: '' }),
           h('span', { class: 'label' }, st.label));
         tiles[st.id] = tile;
         guard(tile, () => {
@@ -1512,7 +1551,7 @@ const VOICE = {
     });
     const parade = h('div', { class: 'parade' });
     keys.slice(0, 14).forEach((k) => {
-      const m = h('button', { class: 'mini', type: 'button' }, h('img', { src: IMG[k], alt: '' }));
+      const m = h('button', { class: 'mini', type: 'button' }, h('img', { src: imgSrc(k), alt: '' }));
       guard(m, () => Speech.speak(NAMES[k]));
       parade.append(m);
     });

@@ -12,6 +12,27 @@ test('метка сборки видна и совпадает после пер
   expect(await page.evaluate(() => window.__APP.version)).toBe(mark1);
 });
 
+test('все картинки на экранах — встроенные data:image/webp (не битые)', async ({ page }) => {
+  await open(page);
+  const check = async (label) => {
+    const bad = await page.evaluate(() =>
+      [...document.querySelectorAll('img')]
+        .filter((i) => !i.src.startsWith('data:image/webp') || i.src.length < 500)
+        .map((i) => i.src.slice(0, 60))
+    );
+    expect(bad, label).toEqual([]);
+  };
+  await check('старт');
+  for (let si = 0; si < 7; si += 1) {
+    const count = await page.evaluate((s) => window.__APP.sections[s].levels.length, si);
+    for (let li = 0; li < count; li += 1) {
+      await page.evaluate(([s, l]) => window.__APP.go('task', s, l), [si, li]);
+      await page.waitForTimeout(80);
+      await check(`уровень ${si}.${li}`);
+    }
+  }
+});
+
 test('нет внешних запросов — приложение офлайн', async ({ page }) => {
   const external = [];
   page.on('request', (req) => {

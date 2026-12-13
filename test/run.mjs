@@ -15,6 +15,7 @@ const D = 360; // антидребезг нажатий —300 мс
 const window = new Window({ url: 'http://localhost/' });
 const document = window.document;
 const spoken = [];
+const spokenVoices = [];
 
 class MockUtterance {
   constructor(text) { this.text = String(text); this.onend = null; this.onerror = null; }
@@ -23,7 +24,11 @@ window.SpeechSynthesisUtterance = MockUtterance;
 window.speechSynthesis = {
   speaking: false, pending: false,
   getVoices() { return [{ name: 'Alena', lang: 'ru-RU' }]; },
-  speak(u) { spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 8); },
+  speak(u) {
+    spoken.push(u.text);
+    spokenVoices.push(u.voice ? String(u.voice.name || 'голос') : '');
+    setTimeout(() => u.onend && u.onend(), 8);
+  },
   cancel() {},
   addEventListener() {},
   resume() {},
@@ -60,6 +65,12 @@ function eq(got, want, msg) {
 }
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+/** Все ли <img> на экране — встроенные data:image/webp (а не битый src). */
+function allImgsOk() {
+  const imgs = $$('img');
+  if (!imgs.length) return true;
+  return imgs.every((i) => i.src.startsWith('data:image/webp') && i.src.length > 500);
+}
 const spokenIn = (t) => spoken.includes(t);
 const spokenSome = (fn) => spoken.some(fn);
 
@@ -98,6 +109,7 @@ const startBtn = $$('.start-btn')[0];
 ok(!!startBtn && /ВСЕ \d+ УРОВНЕЙ ПО ПОРЯДКУ/.test(startBtn.textContent),
   'кнопка «ВСЕ N УРОВНЕЙ ПО ПОРЯДКУ»');
 eq(APP.totalLevels, 28, 'всего28 уровней');
+ok(allImgsOk(), 'на старте все картинки — встроенные data:image/webp');
 const verEl = $('.version');
 ok(!!verEl, 'метка сборки на экране');
 eq(verEl.textContent, APP.version, 'метка сборки совпадает с меткой движка');
@@ -142,6 +154,11 @@ ok(spokenIn('Смотри.'), 'PECS-карточка озвучивается');
 
 await tap($('.qrow .play-btn'), 'кнопка ▶');
 ok(spokenIn('Что это?'), '▶ читает вопрос');
+ok(
+  spokenVoices.length > 0 && spokenVoices.every((n) => n === 'Alena'),
+  'TTS использует выбранный женский голос (Alena)'
+);
+ok(allImgsOk(), 'на уровне все картинки — data:image/webp');
 
 // карточки: только название, без «Это…»
 await tap($$('.scene .card')[0], 'карточка «Санки»');
@@ -320,6 +337,7 @@ for (let i = 1; i < 7; i += 1) await tap($$('.scene .card')[i], 'свободн�
 ok(nextShown(), 'после всех карточек ДАЛЬШЕ');
 await tap(nextBtn(), 'ЗАВЕРШИТЬ');
 ok(!!$('.final'), 'финал свободного изучения');
+ok(allImgsOk(), 'на финале все картинки — data:image/webp');
 const choose = $$('.final-actions .btn3d').find((b) => b.textContent.includes('Выбрать раздел'));
 await tap(choose, 'Выбрать раздел');
 ok(!!$('.start'), 'вернулись на старт');
@@ -333,8 +351,8 @@ for (let si = 0; si < APP.sections.length && allOk; si += 1) {
     await sleep(40);
     const hasQ = !!$('.qtext') && $('.qtext').textContent.length > 0;
     const hasPlay = !!$('.qrow .play-btn');
-    const noAutoSpeak = spoken.length === 0 || true; // речь прерывается при переходе
     if (!hasQ || !hasPlay) { allOk = false; console.log('  FAIL уровень ' + si + '.' + li + ': нет вопроса/▶'); break; }
+    if (!allImgsOk()) { allOk = false; console.log('  FAIL уровень ' + si + '.' + li + ': битая картинка'); break; }
     await solveLevel();
     if (!nextShown()) { allOk = false; console.log('  FAIL уровень ' + si + '.' + li + ': не решился'); break; }
     await tap(nextBtn(), 'следующий');
