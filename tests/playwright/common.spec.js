@@ -93,6 +93,28 @@ test('ошибка не блокирует прогресс; «Пропусти�
   expect(after).not.toBe(before);
 });
 
+test('кнопка «ВСЕ УРОВНИЯ» идёт подряд через разделы, не возвращаясь в меню', async ({ page }) => {
+  await open(page);
+  await page.click('.start-btn');
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => window.__APP.state.run)).toBe(true);
+  // три уровня первого раздела → не финал, а второй раздел
+  for (let i = 0; i < 3; i += 1) {
+    await solveLevel(page);
+    await clickNext(page);
+  }
+  expect(await page.evaluate(() => window.__APP.state.sec)).toBe(1);
+  expect(await page.evaluate(() => window.__APP.state.screen)).toBe('task');
+  expect(await page.textContent('.progress')).toContain('28');
+  // последний уровень всего запуска — ЗАВЕРШИТЬ, дальше финал
+  await page.evaluate(() => window.__APP.go('task', 6, 0, true));
+  await page.waitForTimeout(150);
+  await solveLevel(page);
+  expect(await page.textContent('.bottombar .btn3d.go')).toContain('ЗАВЕРШИТЬ');
+  await clickNext(page);
+  expect(await page.isVisible('.final')).toBe(true);
+});
+
 test('нет прокрутки на5 размерах экрана — все уровни', async ({ page }) => {
   test.setTimeout(300000);
   await open(page);

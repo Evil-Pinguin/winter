@@ -367,6 +367,47 @@ const p0 = $('.progress').textContent;
 await tap($$('.bottombar .btn3d')[0], 'ПРОПУСТИТЬ');
 ok($('.progress').textContent !== p0 || !!$('.final'), 'ПРОПУСТИТЬ всегда работает');
 
+/* ================= СКОВОЗНОЙ ЗАПУСК «ВСЕ УРОВНИЯ» ================= */
+console.log('\n=== СКОВОЗНОЙ ЗАПУСК: ВСЕ28 УРОВНЕЙ ===');
+APP.go('start');
+await sleep(50);
+await tap($('.start-btn'), 'ВСЕ УРОВНИЯ ПО ПОРЯДКУ');
+eq(APP.state.run, true, 'сквозной режим включён');
+eq(APP.state.sec, 0, 'начали с первого раздела');
+ok($('.progress').textContent.includes('28'), 'прогресс знаменатель — все28');
+// решаем все3 уровня первого раздела
+for (let i = 0; i < 3; i += 1) {
+  await solveLevel();
+  ok(nextShown(), 'уровень ' + (i + 1) + ' раздела1 решён, кнопка есть');
+  await tap(nextBtn(), 'ДАЛЬШЕ');
+}
+eq(APP.state.sec, 1, 'после третьего уровня автоматически ушли во второй раздел');
+eq(APP.state.lvl, 0, 'второй раздел — с первого уровня');
+ok(!!$('.qtext'), 'экран задания, а не финал раздела');
+ok($('.progress').textContent.includes('4'), 'сквозной прогресс «4 / 28»');
+eq($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'), false,
+  'на границе раздела — ДАЛЬШЕ, а не ЗАВЕРШИТЬ');
+// последний уровень всего запуска (последний раздел — один уровень)
+APP.go('task', 6, 0, true);
+await sleep(50);
+await solveLevel();
+ok($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'),
+  'самый последний уровень запуска — «ЗАВЕРШИТЬ ★»');
+await tap(nextBtn(), 'ЗАВЕРШИТЬ');
+ok(!!$('.final'), 'сквозной финал открылся после последнего раздела');
+// обычный режим раздела не изменился: конец раздела = финал раздела
+APP.go('start');
+await sleep(50);
+const secCard = $$('.section-card')[0];
+await tap(secCard, 'первая карточка раздела');
+eq(APP.state.run, false, 'переход по карточке — обычный режим раздела');
+for (let i = 0; i < 3; i += 1) {
+  await solveLevel();
+  await tap(nextBtn(), 'ДАЛЬШЕ/ЗАВЕРШИТЬ');
+}
+ok(!!$('.final'), 'обычный режим: после раздела — его финал');
+eq(APP.state.run, false, 'на финале сквозной режим сброшен');
+
 /* ================= ИТОГ ================= */
 console.log(`\n===============================\nИтого: ${pass} ok, ${fail} fail`);
 if (fail > 0) process.exit(1);

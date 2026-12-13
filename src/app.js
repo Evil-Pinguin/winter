@@ -311,15 +311,24 @@
   }
 
   /* ---------- Состояние ---------- */
-  const state = { screen: 'start', sec: 0, lvl: 0 };
+  const state = { screen: 'start', sec: 0, lvl: 0, run: false };
   const app = document.getElementById('app');
 
-  function go(screen, sec, lvl) {
+  /** go(screen, sec, lvl, run): run=true — сквозной запуск «ВСЕ УРОВНИЯ»
+   *  (разделы идут подряд, финал один — после последнего раздела). */
+  function go(screen, sec, lvl, run) {
     Speech.stop();
     state.screen = screen;
     if (sec != null) state.sec = sec;
     if (lvl != null) state.lvl = lvl;
+    state.run = run === true;
     render();
+  }
+
+  function globalIndex() {
+    let n = 0;
+    for (let i = 0; i < state.sec; i += 1) n += SECTIONS[i].levels.length;
+    return n + state.lvl;
   }
 
   function sectionDone(sec) { return !!progress[sec.id]; }
@@ -452,7 +461,7 @@
 
     const startBtn = h('button', { class: 'btn3d go start-btn', type: 'button' },
       'ВСЕ ' + TOTAL_LEVELS + ' УРОВНЕЙ ПО ПОРЯДКУ ▶');
-    guard(startBtn, () => go('task', 0, 0));
+    guard(startBtn, () => go('task', 0, 0, true));
     root.append(startBtn);
 
     root.append(h('div', { class: 'version', text: BUILD_MARK }));
@@ -502,20 +511,26 @@
   function renderTask() {
     const sec = SECTIONS[state.sec];
     const lvl = sec.levels[state.lvl];
-    const isLast = state.lvl === sec.levels.length - 1;
+    const lastInSection = state.lvl === sec.levels.length - 1;
+    // «ЗАВЕРШИТЬ» — только финал раздела (обычный режим) или самый последний
+    // уровень всего сквозного запуска; иначе — «ДАЛЬШЕ»
+    const finishHere = lastInSection && (!state.run || state.sec === SECTIONS.length - 1);
 
     /* верхняя панель: дом, назад, прогресс, настройки */
     const home = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'В меню' }, '🏠');
     guard(home, () => go('start'));
     const back = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'Назад' }, '←');
     guard(back, () => {
-      if (state.lvl > 0) go('task', state.sec, state.lvl - 1);
-      else go('start');
+      if (state.lvl > 0) go('task', state.sec, state.lvl - 1, state.run);
+      else if (state.run && state.sec > 0) {
+        go('task', state.sec - 1, SECTIONS[state.sec - 1].levels.length - 1, true);
+      } else go('start');
     });
     const gear = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'Настройки' }, '⚙');
     guard(gear, () => openSettings());
-    const progressEl = h('div', { class: 'progress' },
-      h('b', {}, String(state.lvl + 1)), ' / ' + sec.levels.length);
+    const progressEl = state.run
+      ? h('div', { class: 'progress' }, h('b', {}, String(globalIndex() + 1)), ' / ' + String(TOTAL_LEVELS))
+      : h('div', { class: 'progress' }, h('b', {}, String(state.lvl + 1)), ' / ' + sec.levels.length);
     app.append(h('div', { class: 'topbar' }, home, back, progressEl, gear));
 
     /* лента ПЕКС */
@@ -536,7 +551,7 @@
     const skip = h('button', { class: 'btn3d', type: 'button' }, 'ПРОПУСТИТЬ');
     guard(skip, () => nextLevel());
     const next = h('button', { class: 'btn3d go hidden', type: 'button' },
-      isLast ? 'ЗАВЕРШИТЬ ★' : 'ДАЛЬШЕ ▶');
+      finishHere ? 'ЗАВЕРШИТЬ ★' : 'ДАЛЬШЕ ▶');
     guard(next, () => nextLevel());
     app.append(h('div', { class: 'bottombar' }, skip, status, next));
 
@@ -768,14 +783,19 @@
     /* подсказка для первого промаха — остаётся до успеха (уже в wrong()) */
   }
 
-  /* ---------- Следующий уровень / финал раздела ---------- */
+  /* ---------- Следующий уровень / граница раздела / финал ---------- */
   function nextLevel() {
     const sec = SECTIONS[state.sec];
     if (state.lvl + 1 < sec.levels.length) {
-      go('task', state.sec, state.lvl + 1);
+      go('task', state.sec, state.lvl + 1, state.run);
     } else {
       markSectionDone(sec);
-      go('final');
+      if (state.run && state.sec + 1 < SECTIONS.length) {
+        // сквозной запуск: следующий раздел сразу, без возврата в меню
+        go('task', state.sec + 1, 0, true);
+      } else {
+        go('final', null, null, state.run);
+      }
     }
   }
 
@@ -818,7 +838,7 @@
     root.append(parade);
 
     const again = h('button', { class: 'btn3d', type: 'button' }, 'Ещё раз');
-    guard(again, () => go('task', state.sec, 0));
+    guard(again, () => (state.run ? go('task', 0, 0, true) : go('task', state.sec, 0)));
     const choose = h('button', { class: 'btn3d primary', type: 'button' }, 'Выбрать раздел');
     guard(choose, () => go('start'));
     root.append(h('div', { class: 'final-actions' }, again, choose));
@@ -846,6 +866,7 @@
     version: BUILD_MARK,
     state: state,
     go: go,
+    startRun: () => go('task', 0, 0, true),
     voiceKeys: typeof VOICE !== 'undefined' ? Object.keys(VOICE) : [],
     imgKeys: typeof IMG !== 'undefined' ? Object.keys(IMG) : [],
     totalLevels: TOTAL_LEVELS,
