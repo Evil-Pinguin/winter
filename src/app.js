@@ -1,0 +1,815 @@
+/* ============================================================
+   ЗИМНИЕ ЗАБАВЫ — движок интерактивной игры-презентации.
+   Один файл, без внешних запросов. Работает офлайн.
+   IMG и VOICE подставляет src/build.py (data:URI).
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const BUILD_MARK = '{{VERSION}}';
+
+  /* ---------- Данные темы ---------- */
+  const NAMES = {
+    sled: 'Санки.', snowman: 'Снеговик.', snowball: 'Снежок.', snow: 'Снег.',
+    carrot: 'Морковка.', hat: 'Шапка.', hill: 'Горка.', car: 'Машинка.',
+    sand: 'Песок.', child: 'Ребёнок.', eyes: 'Глаза.', buttons: 'Пуговицы.',
+    sceneSledding: 'Катается на санках.', sceneBuild: 'Лепит снеговика.',
+    sceneSnowballs: 'Играет в снежки.', sceneHill: 'Снеговик на горке.',
+    sceneChildSled: 'Ребёнок на санках.'
+  };
+  const LABELS = {
+    sled: 'Санки', snowman: 'Снеговик', snowball: 'Снежок', snow: 'Снег',
+    carrot: 'Морковка', hat: 'Шапка', hill: 'Горка', car: 'Машинка',
+    sand: 'Песок', child: 'Ребёнок', eyes: 'Глаза', buttons: 'Пуговицы',
+    sceneSledding: 'Катается', sceneBuild: 'Лепит', sceneSnowballs: 'Играет',
+    sceneHill: 'На горке', sceneChildSled: 'На санках'
+  };
+
+  const SHOWCASE = ['sled', 'snowman', 'snowball', 'snow', 'carrot', 'hat', 'hill', 'car', 'sand', 'child'];
+
+  const PECS_CARDS = [
+    { label: 'Смотри', img: 'pecs_look' },
+    { label: 'Слушай', img: 'pecs_listen' },
+    { label: 'Нажми', img: 'pecs_tap' },
+    { label: 'Молодец', img: 'pecs_great' }
+  ];
+
+  const SNOWMAN_STEPS = [
+    { id: 'mid', img: 'snowball', label: 'Шар', name: 'Шар.', q: 'Добавь шар.' },
+    { id: 'head', img: 'snowball', label: 'Голова', name: 'Голова.', q: 'Добавь голову.' },
+    { id: 'nose', img: 'carrot', label: 'Нос', name: 'Нос.', q: 'Добавь нос.' },
+    { id: 'hat', img: 'hat', label: 'Шапка', name: 'Шапка.', q: 'Надень шапку.' },
+    { id: 'eyes', img: 'eyes', label: 'Глаза', name: 'Глаза.', q: 'Добавь глаза.' },
+    { id: 'buttons', img: 'buttons', label: 'Пуговицы', name: 'Пуговицы.', q: 'Добавь пуговицы.' }
+  ];
+
+  /* ---------- Курс: разделы и уровни ---------- */
+  const SECTIONS = [
+    {
+      id: 'what', title: 'Что это?', sub: 'Предметы и названия', icon: 'snowman',
+      levels: [
+        { type: 'explore', q: 'Что это?', items: ['sled', 'snowman', 'snowball'] },
+        { type: 'explore', q: 'Что это?', items: ['snow', 'carrot', 'hat'] },
+        { type: 'explore', q: 'Что это?', items: ['hill', 'car', 'sand'] }
+      ]
+    },
+    {
+      id: 'actions', title: 'Что делает ребёнок?', sub: 'Катается, лепит, играет', icon: 'sceneSledding',
+      levels: [
+        { type: 'explore', q: 'Что делает ребёнок?', items: ['sceneSledding', 'sceneBuild', 'sceneSnowballs'] },
+        { type: 'choice', q: 'Кто катается на санках?', target: 'sled', options: ['sceneSledding', 'sceneBuild'], answer: 'sceneSledding', praise: 'Правильно! Катается! Молодец!' },
+        { type: 'choice', q: 'Кто лепит снеговика?', target: 'snowman', options: ['sceneBuild', 'sceneSnowballs'], answer: 'sceneBuild', praise: 'Правильно! Лепит! Молодец!' },
+        { type: 'choice', q: 'Кто играет в снежки?', target: 'snowball', options: ['sceneSnowballs', 'sceneSledding'], answer: 'sceneSnowballs', praise: 'Правильно! Играет! Молодец!' },
+        { type: 'choice', q: 'Кто катается на санках?', target: 'sled', options: ['sceneSnowballs', 'sceneSledding'], answer: 'sceneSledding', praise: 'Правильно! Катается! Молодец!' },
+        { type: 'choice', q: 'Кто лепит снеговика?', target: 'snowman', options: ['sceneSledding', 'sceneBuild'], answer: 'sceneBuild', praise: 'Правильно! Лепит! Молодец!' },
+        { type: 'choice', q: 'Кто играет в снежки?', target: 'snowball', options: ['sceneBuild', 'sceneSnowballs'], answer: 'sceneSnowballs', praise: 'Правильно! Играет! Молодец!' }
+      ]
+    },
+    {
+      id: 'same', title: 'Найди такую же', sub: 'Сравни с образцом', icon: 'snowball',
+      levels: [
+        { type: 'match', q: 'Найди такую же картинку', sample: 'snowman', pool: ['sled', 'hat', 'snowball', 'car'] },
+        { type: 'match', q: 'Найди такую же картинку', sample: 'sled', pool: ['snowball', 'snowman', 'sand', 'carrot'] },
+        { type: 'match', q: 'Найди такую же картинку', sample: 'snowball', pool: ['carrot', 'sled', 'snow', 'hat'] },
+        { type: 'match', q: 'Найди такую же картинку', sample: 'hat', pool: ['snow', 'snowball', 'car', 'sled'] },
+        { type: 'match', q: 'Найди такую же картинку', sample: 'carrot', pool: ['sled', 'snowman', 'sand', 'snowball'] },
+        { type: 'match', q: 'Найди такую же картинку', sample: 'snowman', pool: ['hill', 'sled', 'hat', 'car'] }
+      ]
+    },
+    {
+      id: 'need', title: 'Что нужно для игры?', sub: 'Предмет и развлечение', icon: 'carrot',
+      levels: [
+        { type: 'choice', q: 'На чём катаются?', options: ['sled', 'carrot'], answer: 'sled', praise: 'Правильно! Молодец!' },
+        { type: 'choice', q: 'Что нужно снеговику?', options: ['carrot', 'car'], answer: 'carrot', praise: 'Правильно! Молодец!' },
+        { type: 'choice', q: 'Из чего лепят снеговика?', options: ['snow', 'sand'], answer: 'snow', praise: 'Правильно! Молодец!' },
+        { type: 'choice', q: 'Что можно бросать?', options: ['snowball', 'hat'], answer: 'snowball', praise: 'Правильно! Молодец!' },
+        { type: 'choice', q: 'Что надевают на голову?', options: ['hat', 'sled'], answer: 'hat', praise: 'Правильно! Молодец!' },
+        { type: 'choice', q: 'На чём катаются?', options: ['sled', 'car'], answer: 'sled', praise: 'Правильно! Молодец!' }
+      ]
+    },
+    {
+      id: 'snowman', title: 'Помоги снеговику', sub: 'Собери из деталей', icon: 'hat',
+      levels: [
+        { type: 'build', q: 'Давай соберём снеговика!', steps: SNOWMAN_STEPS }
+      ]
+    },
+    {
+      id: 'where', title: 'Где находится?', sub: 'Простые вопросы', icon: 'sceneHill',
+      levels: [
+        { type: 'scenechoice', q: 'Покажи снеговика', scene: 'sceneHill', options: ['snowman', 'sled'], answer: 'snowman', praise: 'Да! Снеговик на горке!' },
+        { type: 'scenechoice', q: 'Где ребёнок?', scene: 'sceneChildSled', options: ['child', 'snowman'], answer: 'child', praise: 'Да! Ребёнок на санках!' },
+        { type: 'scenechoice', q: 'Где санки?', scene: 'sceneHill', options: ['sled', 'snowman'], answer: 'sled', praise: 'Да! Санки на снегу!' },
+        { type: 'scenechoice', q: 'Покажи санки', scene: 'sceneChildSled', options: ['sled', 'snowman'], answer: 'sled', praise: 'Да! Санки на снегу!' }
+      ]
+    },
+    {
+      id: 'free', title: 'Свободное изучение', sub: 'Самостоятельное рассматривание', icon: 'hill',
+      levels: [
+        { type: 'free', q: 'Нажми на картинку', items: ['sled', 'snowman', 'snowball', 'carrot', 'hat', 'snow', 'hill'] }
+      ]
+    }
+  ];
+
+  const TOTAL_LEVELS = SECTIONS.reduce((n, s) => n + s.levels.length, 0);
+
+  /* ---------- Настройки ---------- */
+  const RATES = [0.72, 0.82, 1.0];
+  const DEFAULTS = { rate: 0.82, captions: true, pecs: true, hover: false, sfx: true, difficulty: 'easy' };
+  let settings = Object.assign({}, DEFAULTS);
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('winter.settings') || '{}')); } catch (e) { /* ignore */ }
+
+  function saveSettings() {
+    try { localStorage.setItem('winter.settings', JSON.stringify(settings)); } catch (e) { /* ignore */ }
+    applyBodyClasses();
+  }
+  function applyBodyClasses() {
+    document.body.classList.toggle('no-captions', !settings.captions);
+    document.body.classList.toggle('no-pecs', !settings.pecs);
+  }
+
+  let progress = {};
+  try { progress = JSON.parse(localStorage.getItem('winter.progress') || '{}'); } catch (e) { /* ignore */ }
+  function saveProgress() {
+    try { localStorage.setItem('winter.progress', JSON.stringify(progress)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Речь: MP3-фразы, фолбэк — системный синтез ---------- */
+  function normalize(s) {
+    return String(s).toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  const Speech = (function () {
+    let token = 0;
+    let audio = null;
+    let releaseCurrent = null;
+    const tts = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+    function stop() {
+      token += 1;
+      if (releaseCurrent) { const r = releaseCurrent; releaseCurrent = null; r(); }
+      if (audio) { try { audio.pause(); audio.currentTime = 0; } catch (e) { /* ignore */ } }
+      if (tts) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    }
+
+    function ttsOne(text) {
+      return new Promise((resolve) => {
+        if (!tts) { resolve(); return; }
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(); } };
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'ru-RU';
+          u.rate = settings.rate;
+          u.pitch = 1.2;
+          u.onend = fin;
+          u.onerror = fin;
+          speechSynthesis.speak(u);
+        } catch (e) { fin(); return; }
+        setTimeout(fin, Math.min(12000, 3000 + text.length * 160));
+      });
+    }
+
+    function clipOne(text) {
+      return new Promise((resolve) => {
+        const uri = window.__DISABLE_CLIPS ? null : (VOICE && VOICE[normalize(text)]);
+        if (!uri) { ttsOne(text).then(resolve); return; }
+        try {
+          if (!audio) audio = new Audio();
+          audio.pause();
+          audio.src = uri;
+          audio.playbackRate = settings.rate;
+          audio.preservesPitch = true;
+          let finished = false;
+          const fin = (fallback) => {
+            if (finished) return;
+            finished = true;
+            if (releaseCurrent === finWrap) releaseCurrent = null;
+            audio.onended = null;
+            audio.onerror = null;
+            if (fallback) ttsOne(text).then(resolve);
+            else resolve();
+          };
+          const finWrap = fin;
+          releaseCurrent = () => fin(false);
+          audio.onended = () => fin(false);
+          audio.onerror = () => fin(true);
+          const p = audio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => fin(true));
+          setTimeout(() => { if (!finished && audio && audio.paused && audio.currentTime === 0) fin(true); }, 2500);
+        } catch (e) { ttsOne(text).then(resolve); }
+      });
+    }
+
+    function speak(list) {
+      const texts = (Array.isArray(list) ? list : [list])
+        .map((t) => String(t == null ? '' : t).trim()).filter(Boolean);
+      if (!texts.length) return;
+      stop();
+      const my = ++token;
+      (async () => {
+        for (const t of texts) {
+          if (my !== token) return;
+          await clipOne(t);
+          if (my !== token) return;
+        }
+      })();
+    }
+
+    return { speak, stop };
+  })();
+
+  /* ---------- Мягкий звук успеха: два-три восходящих тона ---------- */
+  let actx = null;
+  function successSound() {
+    if (!settings.sfx) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!actx) actx = new Ctx();
+      if (actx.state === 'suspended') actx.resume();
+      [523.25, 659.25, 783.99].forEach((f, i) => {
+        const o = actx.createOscillator();
+        const g = actx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const t = actx.currentTime + i * 0.13;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.1, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+        o.connect(g);
+        g.connect(actx.destination);
+        o.start(t);
+        o.stop(t + 0.2);
+      });
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Мелкий DOM-хелпер ---------- */
+  function h(tag, attrs) {
+    const el = document.createElement(tag);
+    const a = attrs || {};
+    for (const k of Object.keys(a)) {
+      const v = a[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'html') el.innerHTML = v;
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (let i = 2; i < arguments.length; i += 1) {
+      const c = arguments[i];
+      if (c == null || c === false) continue;
+      if (Array.isArray(c)) { c.forEach((x) => x != null && el.append(x)); continue; }
+      el.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+
+  function guard(el, fn) {
+    let last = 0;
+    el.addEventListener('click', (e) => {
+      const now = Date.now();
+      if (now - last < 300) return;
+      last = now;
+      fn(e);
+    });
+    return el;
+  }
+
+  /* ---------- Состояние ---------- */
+  const state = { screen: 'start', sec: 0, lvl: 0 };
+  const app = document.getElementById('app');
+
+  function go(screen, sec, lvl) {
+    Speech.stop();
+    state.screen = screen;
+    if (sec != null) state.sec = sec;
+    if (lvl != null) state.lvl = lvl;
+    render();
+  }
+
+  function sectionDone(sec) { return !!progress[sec.id]; }
+  function markSectionDone(sec) { progress[sec.id] = true; saveProgress(); }
+
+  /* ---------- Экран старта ---------- */
+  function rateLabel() { return String(settings.rate).replace('.', ','); }
+
+  function makeChip(label, on, onClick) {
+    const c = h('button', { class: 'chip' + (on ? ' on' : ''), type: 'button' }, label);
+    guard(c, onClick);
+    return c;
+  }
+
+  function settingsChips(onChange) {
+    const wrap = h('div', { class: 'settings' });
+
+    wrap.append(makeChip('Скорость: ' + rateLabel(), settings.rate !== DEFAULTS.rate, () => {
+      const i = RATES.indexOf(settings.rate);
+      settings.rate = RATES[(i + 1) % RATES.length];
+      saveSettings();
+      onChange();
+    }));
+
+    wrap.append(makeChip('Подписи: ' + (settings.captions ? 'Вкл' : 'Выкл'), settings.captions, () => {
+      settings.captions = !settings.captions;
+      saveSettings();
+      onChange();
+    }));
+
+    wrap.append(makeChip('ПЕКС: ' + (settings.pecs ? 'Вкл' : 'Выкл'), settings.pecs, () => {
+      settings.pecs = !settings.pecs;
+      saveSettings();
+      onChange();
+    }));
+
+    wrap.append(makeChip('Наведение: ' + (settings.hover ? 'Вкл' : 'Выкл'), settings.hover, () => {
+      settings.hover = !settings.hover;
+      saveSettings();
+      onChange();
+    }));
+
+    wrap.append(makeChip('Звуки: ' + (settings.sfx ? 'Вкл' : 'Выкл'), settings.sfx, () => {
+      settings.sfx = !settings.sfx;
+      saveSettings();
+      onChange();
+    }));
+
+    wrap.append(makeChip(settings.difficulty === 'easy' ? 'Начальный' : 'Базовый', settings.difficulty === 'basic', () => {
+      settings.difficulty = settings.difficulty === 'easy' ? 'basic' : 'easy';
+      saveSettings();
+      onChange();
+    }));
+
+    // прыжок к любому уровню
+    const sel = h('select', { class: 'jump', 'aria-label': 'Перейти к уровню' });
+    SECTIONS.forEach((s, si) => {
+      const g = h('optgroup', { label: s.title });
+      s.levels.forEach((l, li) => {
+        g.append(h('option', { value: si + ':' + li }, (si + 1) + '.' + (li + 1) + ' — ' + s.title));
+      });
+      sel.append(g);
+    });
+    sel.value = state.screen === 'task' ? (state.sec + ':' + state.lvl) : '0:0';
+    sel.addEventListener('change', () => {
+      const parts = sel.value.split(':');
+      go('task', Number(parts[0]), Number(parts[1]));
+      ovClose();
+    });
+    const jump = h('button', { class: 'chip', type: 'button' }, 'Уровень: ');
+    jump.append(sel);
+    wrap.append(jump);
+
+    return wrap;
+  }
+
+  let ovClose = function () {};
+
+  function openSettings() {
+    document.querySelectorAll('.overlay').forEach((o) => o.remove());
+    const ov = h('div', { class: 'overlay' });
+    const panel = h('div', { class: 'panel' });
+    const close = h('button', { class: 'btn3d primary panel-close', type: 'button' }, 'ГОТОВО');
+    guard(close, () => { ovClose(); });
+    ovClose = () => { ov.remove(); render(); };
+    function rebuild() {
+      panel.innerHTML = '';
+      panel.append(h('h2', {}, 'Настройки'));
+      panel.append(settingsChips(rebuild));
+      panel.append(close);
+    }
+    rebuild();
+    ov.append(panel);
+    document.body.append(ov);
+  }
+
+  function renderStart() {
+    const root = h('div', { class: 'start' });
+    root.append(h('h1', {}, '❄️ ЗИМНИЕ ЗАБАВЫ'));
+
+    // витрина: все картинки, нажатие = название
+    const strip = h('div', { class: 'showcase' });
+    SHOWCASE.forEach((k) => {
+      const m = h('button', { class: 'mini', type: 'button', 'aria-label': LABELS[k] || k },
+        h('img', { src: IMG[k], alt: '' }));
+      guard(m, () => Speech.speak(NAMES[k]));
+      strip.append(m);
+    });
+    root.append(strip);
+
+    // настройки
+    root.append(settingsChips(() => render()));
+
+    // разделы
+    const grid = h('div', { class: 'sections' });
+    SECTIONS.forEach((s, si) => {
+      const done = sectionDone(s);
+      const card = h('button', { class: 'section-card', type: 'button' },
+        h('img', { src: IMG[s.icon], alt: '' }),
+        h('div', { class: 'sec-body' },
+          h('div', { class: 'sec-title' }, s.title),
+          h('div', { class: 'sec-sub' }, done ? 'Пройден · ' + s.levels.length + ' ур.' : s.levels.length + ' ур. · ' + s.sub)
+        ),
+        done ? h('span', { class: 'sec-done' }, '✅') : null
+      );
+      guard(card, () => go('task', si, 0));
+      grid.append(card);
+    });
+    root.append(grid);
+
+    const startBtn = h('button', { class: 'btn3d go start-btn', type: 'button' },
+      'ВСЕ ' + TOTAL_LEVELS + ' УРОВНЕЙ ПО ПОРЯДКУ ▶');
+    guard(startBtn, () => go('task', 0, 0));
+    root.append(startBtn);
+
+    root.append(h('div', { class: 'version', text: BUILD_MARK }));
+
+    app.append(root);
+  }
+
+  /* ---------- Лента ПЕКС ---------- */
+  function pecsStrip() {
+    const wrap = h('div', { class: 'pecs' });
+    PECS_CARDS.forEach((p) => {
+      const c = h('button', { class: 'pecs-card', type: 'button' },
+        h('img', { src: IMG[p.img], alt: '' }),
+        h('span', {}, p.label)
+      );
+      guard(c, () => Speech.speak(p.label + '.'));
+      wrap.append(c);
+    });
+    return wrap;
+  }
+
+  /* ---------- Карточка картинки ---------- */
+  function picCard(key, opts) {
+    const o = opts || {};
+    const card = h('button', { class: 'card' + (o.cls ? ' ' + o.cls : ''), type: 'button' },
+      h('img', { src: IMG[key], alt: '' }),
+      o.noLabel ? null : h('span', { class: 'label' }, LABELS[key] || key),
+      h('span', { class: 'check' }, '✓')
+    );
+    if (o.small) card.classList.add('qcard');
+    guard(card, (e) => { if (o.onTap) o.onTap(card, e); });
+    if (settings.hover && window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+      card.addEventListener('mouseenter', () => { if (o.onHover) o.onHover(); });
+    }
+    return card;
+  }
+
+  /* ---------- Экран задания ---------- */
+  function renderTask() {
+    const sec = SECTIONS[state.sec];
+    const lvl = sec.levels[state.lvl];
+    const isLast = state.lvl === sec.levels.length - 1;
+
+    /* верхняя панель: дом, назад, прогресс, настройки */
+    const home = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'В меню' }, '🏠');
+    guard(home, () => go('start'));
+    const back = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'Назад' }, '←');
+    guard(back, () => {
+      if (state.lvl > 0) go('task', state.sec, state.lvl - 1);
+      else go('start');
+    });
+    const gear = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'Настройки' }, '⚙');
+    guard(gear, () => openSettings());
+    const progressEl = h('div', { class: 'progress' },
+      h('b', {}, String(state.lvl + 1)), ' / ' + sec.levels.length);
+    app.append(h('div', { class: 'topbar' }, home, back, progressEl, gear));
+
+    /* лента ПЕКС */
+    app.append(pecsStrip());
+
+    /* строка вопроса + ▶ */
+    const qtext = h('div', { class: 'qtext' }, lvl.q);
+    const play = h('button', { class: 'play-btn', type: 'button', 'aria-label': 'Прочитать вопрос' }, '▶');
+    guard(play, () => Speech.speak(qtext.textContent));
+    app.append(h('div', { class: 'qrow' }, play, qtext));
+
+    /* сцена */
+    const scene = h('div', { class: 'scene' });
+    app.append(scene);
+
+    /* нижняя панель: пропустить, статус, дальше */
+    const status = h('div', { class: 'status calm' }, '');
+    const skip = h('button', { class: 'btn3d', type: 'button' }, 'ПРОПУСТИТЬ');
+    guard(skip, () => nextLevel());
+    const next = h('button', { class: 'btn3d go hidden', type: 'button' },
+      isLast ? 'ЗАВЕРШИТЬ ★' : 'ДАЛЬШЕ ▶');
+    guard(next, () => nextLevel());
+    app.append(h('div', { class: 'bottombar' }, skip, status, next));
+
+    let solved = false;
+    function solve() {
+      if (solved) return false;
+      solved = true;
+      status.classList.remove('calm');
+      status.textContent = 'Молодец!';
+      next.classList.remove('hidden');
+      successSound();
+      return true;
+    }
+    function setHint(card) {
+      if (settings.difficulty !== 'easy') return;
+      scene.querySelectorAll('.hint').forEach((el) => el.classList.remove('hint'));
+      if (card) card.classList.add('hint');
+    }
+    function wrong(card, name, hintCard) {
+      status.classList.add('calm');
+      status.textContent = 'Попробуй ещё.';
+      Speech.speak([name, 'Попробуй ещё.']);
+      setHint(hintCard);
+    }
+
+    /* --- типы уровней --- */
+    if (lvl.type === 'explore' || lvl.type === 'free') {
+      const opened = new Set();
+      const grid = h('div', { class: 'cards ' + (lvl.items.length > 3 ? 'cols-auto' : 'cols-3') });
+      lvl.items.forEach((key) => {
+        const card = picCard(key, {
+          onTap: (c) => {
+            const fresh = !opened.has(key);
+            if (fresh) {
+              opened.add(key);
+              c.classList.add('ok');
+            }
+            const all = opened.size === lvl.items.length;
+            if (fresh && all) solve();
+            Speech.speak(all && fresh ? [NAMES[key], 'Молодец!'] : NAMES[key]);
+          },
+          onHover: () => Speech.speak(NAMES[key])
+        });
+        grid.append(card);
+      });
+      scene.append(grid);
+    }
+
+    if (lvl.type === 'choice') {
+      if (lvl.target) {
+        const t = picCard(lvl.target, {
+          cls: 'qcard', small: true,
+          onTap: () => Speech.speak(NAMES[lvl.target]),
+          onHover: () => Speech.speak(NAMES[lvl.target])
+        });
+        scene.append(t);
+      }
+      const opts = lvl.options.slice();
+      if (state.lvl % 2 === 1) opts.reverse();
+      const grid = h('div', { class: 'cards cols-2' });
+      let correctCard = null;
+      opts.forEach((key) => {
+        const card = picCard(key, {
+          noLabel: true,
+          onTap: (c) => {
+            if (solved) { Speech.speak(NAMES[key]); return; }
+            if (key === lvl.answer) {
+              c.classList.add('ok');
+              setHint(null);
+              solve();
+              Speech.speak([NAMES[key], lvl.praise]);
+            } else {
+              wrong(c, NAMES[key], correctCard);
+            }
+          },
+          onHover: () => Speech.speak(NAMES[key])
+        });
+        if (key === lvl.answer) correctCard = card;
+        grid.append(card);
+      });
+      scene.append(grid);
+    }
+
+    if (lvl.type === 'match') {
+      const wrongCount = settings.difficulty === 'basic' ? 2 : 1;
+      const wrongs = [];
+      for (let i = 0; i < wrongCount; i += 1) {
+        const w = lvl.pool[(state.lvl + i) % lvl.pool.length];
+        if (w !== lvl.sample && wrongs.indexOf(w) === -1) wrongs.push(w);
+      }
+      lvl.pool.forEach((w) => {
+        if (wrongs.length >= wrongCount) return;
+        if (w !== lvl.sample && wrongs.indexOf(w) === -1) wrongs.push(w);
+      });
+      const opts = [lvl.sample].concat(wrongs);
+      const rot = state.lvl % opts.length;
+      const ordered = opts.slice(rot).concat(opts.slice(0, rot));
+
+      scene.append(h('div', { class: 'sample-wrap' },
+        h('div', { class: 'sample' },
+          h('span', { class: 'badge' }, 'ОБРАЗЕЦ'),
+          h('img', { src: IMG[lvl.sample], alt: '' })
+        )));
+
+      const grid = h('div', { class: 'cards ' + (ordered.length === 3 ? 'cols-3' : 'cols-2') });
+      let correctCard = null;
+      ordered.forEach((key) => {
+        const card = picCard(key, {
+          noLabel: true,
+          onTap: (c) => {
+            if (solved) { Speech.speak(NAMES[key]); return; }
+            if (key === lvl.sample) {
+              c.classList.add('ok');
+              setHint(null);
+              solve();
+              Speech.speak([NAMES[key], 'Да! Одинаковые! Молодец!']);
+            } else {
+              wrong(c, NAMES[key], correctCard);
+            }
+          },
+          onHover: () => Speech.speak(NAMES[key])
+        });
+        if (key === lvl.sample) correctCard = card;
+        grid.append(card);
+      });
+      scene.append(grid);
+    }
+
+    if (lvl.type === 'scenechoice') {
+      const sc = picCard(lvl.scene, {
+        noLabel: true,
+        cls: 'scene-pic',
+        onTap: () => Speech.speak(NAMES[lvl.scene]),
+        onHover: () => Speech.speak(NAMES[lvl.scene])
+      });
+      sc.style.width = 'min(100%, 640px)';
+      scene.append(sc);
+
+      const opts = lvl.options.slice();
+      if (state.lvl % 2 === 1) opts.reverse();
+      const grid = h('div', { class: 'cards cols-2' });
+      let correctCard = null;
+      opts.forEach((key) => {
+        const card = picCard(key, {
+          noLabel: true,
+          onTap: (c) => {
+            if (solved) { Speech.speak(NAMES[key]); return; }
+            if (key === lvl.answer) {
+              c.classList.add('ok');
+              setHint(null);
+              solve();
+              Speech.speak([NAMES[key], lvl.praise]);
+            } else {
+              wrong(c, NAMES[key], correctCard);
+            }
+          },
+          onHover: () => Speech.speak(NAMES[key])
+        });
+        if (key === lvl.answer) correctCard = card;
+        grid.append(card);
+      });
+      scene.append(grid);
+    }
+
+    if (lvl.type === 'build') {
+      const area = h('div', { class: 'snowman-area' });
+      const sc = h('div', { class: 'snowman-scene' });
+      const stack = h('div', { class: 'snowman-stack' });
+      const mkImg = (k) => h('img', { src: IMG[k], alt: '' });
+
+      const base = h('div', { class: 'part part-base' }, mkImg('snowball'));
+      const buttonsEl = h('div', { class: 'face-part body-buttons hidden' }, mkImg('buttons'));
+      const midWrap = h('div', { class: 'part mid-wrap hidden' }, mkImg('snowball'), buttonsEl);
+      const eyesEl = h('div', { class: 'face-part face-eyes hidden' }, mkImg('eyes'));
+      const noseEl = h('div', { class: 'face-part face-nose hidden' }, mkImg('carrot'));
+      const smileEl = h('div', { class: 'face-part face-smile' },
+        h('svg', { viewBox: '0 0 100 40', xmlns: 'http://www.w3.org/2000/svg' },
+          h('path', { d: 'M8 8 Q50 38 92 8', fill: 'none', stroke: '#3C3C3C', 'stroke-width': '9', 'stroke-linecap': 'round' })));
+      const headWrap = h('div', { class: 'part head-wrap hidden' }, mkImg('snowball'), eyesEl, noseEl, smileEl);
+      const hatPart = h('div', { class: 'part part-hat hidden' }, mkImg('hat'));
+      stack.append(base, midWrap, headWrap, hatPart);
+      sc.append(stack);
+      area.append(sc);
+
+      const placed = new Set();
+      let step = 0;
+      const pool = h('div', { class: 'pool' });
+      const tiles = {};
+      SNOWMAN_STEPS.forEach((st) => {
+        const tile = h('button', { class: 'pool-tile', type: 'button' },
+          h('img', { src: IMG[st.img], alt: '' }),
+          h('span', { class: 'label' }, st.label));
+        tiles[st.id] = tile;
+        guard(tile, () => {
+          if (placed.has(st.id)) { Speech.speak(st.name); return; }
+          placed.add(st.id);
+          tile.classList.add('used');
+          tile.classList.remove('hint');
+          const el = st.id === 'mid' ? midWrap : st.id === 'head' ? headWrap
+            : st.id === 'hat' ? hatPart : st.id === 'nose' ? noseEl
+            : st.id === 'eyes' ? eyesEl : buttonsEl;
+          el.classList.remove('hidden');
+
+          while (step < SNOWMAN_STEPS.length && placed.has(SNOWMAN_STEPS[step].id)) step += 1;
+
+          if (placed.size === SNOWMAN_STEPS.length) {
+            sc.classList.add('done');
+            qtext.textContent = 'Снеговик готов!';
+            solve();
+            Speech.speak([st.name, 'Ура! Снеговик готов!', 'Молодец!']);
+            return;
+          }
+          const cur = SNOWMAN_STEPS[step];
+          if (settings.difficulty === 'easy') {
+            Object.keys(tiles).forEach((id) => tiles[id].classList.remove('hint'));
+            tiles[cur.id].classList.add('hint');
+          }
+          qtext.textContent = cur.q;
+          Speech.speak([st.name, cur.q]);
+        });
+        pool.append(tile);
+      });
+      area.append(pool);
+      scene.append(area);
+
+      if (settings.difficulty === 'easy') tiles[SNOWMAN_STEPS[0].id].classList.add('hint');
+    }
+
+    /* подсказка для первого промаха — остаётся до успеха (уже в wrong()) */
+  }
+
+  /* ---------- Следующий уровень / финал раздела ---------- */
+  function nextLevel() {
+    const sec = SECTIONS[state.sec];
+    if (state.lvl + 1 < sec.levels.length) {
+      go('task', state.sec, state.lvl + 1);
+    } else {
+      markSectionDone(sec);
+      go('final');
+    }
+  }
+
+  /* ---------- Финальный экран ---------- */
+  function starSvg(filled) {
+    return h('svg', { viewBox: '0 0 100 100', xmlns: 'http://www.w3.org/2000/svg' },
+      h('path', {
+        d: 'M50 5 L61 38 L96 38 L68 59 L79 93 L50 72 L21 93 L32 59 L4 38 L39 38 Z',
+        fill: filled ? '#FFC800' : '#EDEDED',
+        stroke: filled ? '#E6A700' : '#DCDCDC', 'stroke-width': '4', 'stroke-linejoin': 'round'
+      }));
+  }
+
+  function renderFinal() {
+    const sec = SECTIONS[state.sec];
+
+    const stars = h('div', { class: 'stars' }, starSvg(true), starSvg(true), starSvg(true));
+    const root = h('div', { class: 'final' },
+      stars,
+      h('h1', {}, 'МОЛОДЕЦ!'),
+      h('p', {}, sec.title + ' — пройдено!')
+    );
+
+    // парад картинок раздела: нажатие = название
+    const keys = [];
+    sec.levels.forEach((l) => {
+      (l.items || []).forEach((k) => { if (keys.indexOf(k) === -1) keys.push(k); });
+      (l.options || []).forEach((k) => { if (keys.indexOf(k) === -1) keys.push(k); });
+      if (l.target && keys.indexOf(l.target) === -1) keys.push(l.target);
+      if (l.sample && keys.indexOf(l.sample) === -1) keys.push(l.sample);
+      if (l.scene && keys.indexOf(l.scene) === -1) keys.push(l.scene);
+      if (l.type === 'build') ['snowman', 'hat', 'carrot'].forEach((k) => { if (keys.indexOf(k) === -1) keys.push(k); });
+    });
+    const parade = h('div', { class: 'parade' });
+    keys.slice(0, 14).forEach((k) => {
+      const m = h('button', { class: 'mini', type: 'button' }, h('img', { src: IMG[k], alt: '' }));
+      guard(m, () => Speech.speak(NAMES[k]));
+      parade.append(m);
+    });
+    root.append(parade);
+
+    const again = h('button', { class: 'btn3d', type: 'button' }, 'Ещё раз');
+    guard(again, () => go('task', state.sec, 0));
+    const choose = h('button', { class: 'btn3d primary', type: 'button' }, 'Выбрать раздел');
+    guard(choose, () => go('start'));
+    root.append(h('div', { class: 'final-actions' }, again, choose));
+
+    app.append(root);
+    successSound();
+    Speech.speak('Молодец!');
+  }
+
+  /* ---------- Рендер ---------- */
+  function render() {
+    Speech.stop();
+    app.innerHTML = '';
+    if (state.screen === 'start') renderStart();
+    else if (state.screen === 'task') renderTask();
+    else if (state.screen === 'final') renderFinal();
+    else renderStart();
+  }
+
+  applyBodyClasses();
+  render();
+
+  /* Отладочный доступ для тестов */
+  window.__APP = {
+    version: BUILD_MARK,
+    state: state,
+    go: go,
+    voiceKeys: typeof VOICE !== 'undefined' ? Object.keys(VOICE) : [],
+    imgKeys: typeof IMG !== 'undefined' ? Object.keys(IMG) : [],
+    totalLevels: TOTAL_LEVELS,
+    sections: SECTIONS
+  };
+})();

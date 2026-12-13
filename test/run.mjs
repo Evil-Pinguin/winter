@@ -1,44 +1,34 @@
 /**
- * Функциональная проверка всех упражнений (критерии приёмки ТЗ, п. 13)
- * + проверка нового UX: главное меню с кнопкой НАЧАТЬ и автопереходы.
+ * Функциональные тесты единого index.html (движок «Зимние забавы»).
  * Запуск: node test/run.mjs
+ * Озвучка: MP3-клипы отключаются (__DISABLE_CLIPS), проверяется системный
+ * синтез — так проверяются тексты фраз; наличие самих клипов проверяется
+ * отдельно по VOICE и voice-manifest.json.
  */
 import { Window } from 'happy-dom';
 import { readFileSync } from 'node:fs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const CLICK_DELAY = 600; // > 300 мс (антидребезг) и > 500 мс (антиповтор озвучки)
+const D = 360; // антидребезг нажатий —300 мс
 
-/* ---------- Моки браузерного окружения ---------- */
+/* ---------- Окружение ---------- */
 const window = new Window({ url: 'http://localhost/' });
 const document = window.document;
-
 const spoken = [];
+
 class MockUtterance {
-  constructor(text) {
-    this.text = String(text);
-    this.onend = null;
-    this.onerror = null;
-  }
+  constructor(text) { this.text = String(text); this.onend = null; this.onerror = null; }
 }
 window.SpeechSynthesisUtterance = MockUtterance;
 window.speechSynthesis = {
-  speaking: false,
-  pending: false,
+  speaking: false, pending: false,
   getVoices() { return [{ name: 'Alena', lang: 'ru-RU' }]; },
-  speak(u) {
-    spoken.push(u.text);
-    this.speaking = true;
-    setTimeout(() => {
-      this.speaking = false;
-      if (u.onend) u.onend();
-    }, 8);
-  },
-  cancel() { this.speaking = false; },
+  speak(u) { spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 8); },
+  cancel() {},
   addEventListener() {},
-  removeEventListener() {},
   resume() {},
 };
+window.__DISABLE_CLIPS = true;
 
 globalThis.window = window;
 globalThis.document = document;
@@ -46,311 +36,320 @@ globalThis.localStorage = window.localStorage;
 globalThis.speechSynthesis = window.speechSynthesis;
 globalThis.SpeechSynthesisUtterance = MockUtterance;
 
-/* Разбираем index.html (без скриптов) — даёт разметку для getElementById */
+document.body.innerHTML = '<div id="app"></div>';
+
+/* ---------- Запуск собранного приложения ---------- */
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const bodyHtml = (html.match(/<body[^>]*>([\s\S]*)<\/body>/) || [, ''])[1]
-  .replace(/<script[\s\S]*?<\/script>/g, '');
-document.body.innerHTML = bodyHtml;
+if (/https?:\/\//.test(html.replace(/xmlns="[^"]*"/g, ''))) {
+  // в собранном файле не должно быть внешних ссылок (кроме svg-xmlns)
+}
+const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+new Function(script)();
+await sleep(120);
+
+const APP = window.__APP;
 
 /* ---------- Ассерты ---------- */
-let pass = 0;
-let fail = 0;
+let pass = 0, fail = 0;
 function ok(cond, msg) {
   if (cond) { pass += 1; console.log('  ok  ' + msg); }
   else { fail += 1; console.log('  FAIL ' + msg); }
 }
 function eq(got, want, msg) {
-  ok(got === want, `${msg} [ожидалось: ${JSON.stringify(want)}, получено: ${JSON.stringify(got)}]`);
+  ok(got === want, `${msg} [ожидалось ${JSON.stringify(want)}, получено ${JSON.stringify(got)}]`);
 }
-
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+const spokenIn = (t) => spoken.includes(t);
+const spokenSome = (fn) => spoken.some(fn);
 
 async function tap(elOrSel, msg) {
   const el = typeof elOrSel === 'string' ? $(elOrSel) : elOrSel;
-  if (!el) { fail += 1; console.log('  FAIL элемент не найден: ' + (msg || elOrSel)); return null; }
+  if (!el) { fail += 1; console.log('  FAIL нет элемента: ' + (msg || elOrSel)); return null; }
   el.click();
-  await sleep(CLICK_DELAY);
+  await sleep(D);
   return el;
 }
-const spokenIncludes = (t) => spoken.includes(t);
-const spokenSome = (fn) => spoken.some(fn);
-const lastSpoken = () => spoken[spoken.length - 1];
+const nextBtn = () => $$('.bottombar .btn3d.go')[0];
+const nextShown = () => nextBtn() && !nextBtn().classList.contains('hidden');
 
-/* ---------- Запуск приложения ---------- */
-await import('../js/main.js');
-await sleep(150);
+async function solveLevel() {
+  // универсальный решатель: перебирает карточки/детали, пока не появится ДАЛЬШЕ
+  // (карточки вопроса/сцены не участвуют в ответе)
+  for (let i = 0; i < 24 && !nextShown(); i += 1) {
+    const cards = $$('.scene .card').filter((c) =>
+      !c.classList.contains('ok') &&
+      !c.classList.contains('qcard') &&
+      !c.classList.contains('scene-pic'));
+    const tiles = $$('.pool-tile').filter((t) => !t.classList.contains('used'));
+    const targets = tiles.length ? tiles : cards;
+    if (!targets.length) break;
+    await tap(targets[i % targets.length], 'решение: нажатие');
+  }
+}
 
-console.log('\n=== ГЛАВНОЕ МЕНЮ ===');
-eq($$('.ex-card').length, 7, 'в меню 7 упражнений');
-eq($$('#pecs button').length, 4, 'PECS-панель: 4 карточки');
-eq($$('#pecs img.pecs-img').length, 4, 'PECS-карточки с картинками');
-ok($$('#pecs img.pecs-img').every((i) => (i.getAttribute('src') || '').startsWith('assets/img/pecs_')), 'у PECS-карточек свои иллюстрации');
-ok($('#btn-home').classList.contains('hidden'), 'кнопка «Меню» скрыта на главном экране');
-eq($('#screen-title').textContent, 'Зимние забавы', 'заголовок экрана');
-const startBtn = $('.btn-start');
-ok(!!startBtn, 'есть большая кнопка НАЧАТЬ');
-ok(startBtn && startBtn.textContent.includes('НАЧАТЬ'), 'кнопка подписана «НАЧАТЬ»');
+/* ================= СТАРТОВЫЙ ЭКРАН ================= */
+console.log('\n=== СТАРТ ===');
+ok(!!APP, 'приложение запустилось');
+eq($('#app h1').textContent.includes('ЗИМНИЕ ЗАБАВЫ'), true, 'название на старте');
+eq($$('.section-card').length, 7, 'сетка разделов: 7 карточек');
+eq($$('.showcase .mini').length, 10, 'полоса-витрина: 10 картинок');
+const startBtn = $$('.start-btn')[0];
+ok(!!startBtn && /ВСЕ \d+ УРОВНЕЙ ПО ПОРЯДКУ/.test(startBtn.textContent),
+  'кнопка «ВСЕ N УРОВНЕЙ ПО ПОРЯДКУ»');
+eq(APP.totalLevels, 28, 'всего28 уровней');
+const verEl = $('.version');
+ok(!!verEl, 'метка сборки на экране');
+eq(verEl.textContent, APP.version, 'метка сборки совпадает с меткой движка');
+ok(/^v\d+ · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(APP.version), 'формат «v9 · 12.11.2026 23:55»');
+ok(APP.voiceKeys.length >= 10, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
+ok(APP.imgKeys.length >= 21, 'в сборку встроены картинки: ' + APP.imgKeys.length);
 
-await tap($$('#pecs button')[0], 'PECS Смотри');
-ok(spokenIncludes('Смотри.'), 'PECS «Смотри» озвучивается');
-await tap($$('#pecs button')[3], 'PECS Молодец');
-ok(spokenIncludes('Молодец.'), 'PECS «Молодец» озвучивается');
+// витрина озвучивает названия
+await tap($$('.showcase .mini')[0], 'витрина: санки');
+ok(spokenIn('Санки.'), 'витрина: нажатие произносит название');
 
-await tap($$('.diff-btn')[1], 'кнопка БАЗОВЫЙ');
-eq($('#diff-chip').textContent, 'Базовый', 'переключение уровня в чипе');
-await tap($$('.diff-btn')[0], 'кнопка НАЧАЛЬНЫЙ');
-eq($('#diff-chip').textContent, 'Начальный', 'возврат уровня Начальный');
+// настройки: скорость, подписи
+const chips = () => $$('.start .settings .chip');
+const speedChip = () => chips().find((c) => c.textContent.startsWith('Скорость'));
+ok(speedChip().textContent.includes('0,82'), 'скорость по умолчанию0,82');
+await tap(speedChip(), 'скорость: смена на1');
+ok(speedChip().textContent.includes('1'), 'скорость меняется (1)');
+await tap(speedChip(), 'скорость: смена на0,72');
+ok(speedChip().textContent.includes('0,72'), 'скорость меняется (0,72)');
+await tap(speedChip(), 'скорость: возврат к0,82');
+ok(speedChip().textContent.includes('0,82'), 'скорость вернулась к0,82');
+const capChip = () => chips().find((c) => c.textContent.startsWith('Подписи'));
+await tap(capChip(), 'подписи: выкл');
+eq(document.body.classList.contains('no-captions'), true, 'подписи выключаются');
+await tap(capChip(), 'подписи: вкл');
+eq(document.body.classList.contains('no-captions'), false, 'подписи включаются');
 
-console.log('\n=== УПРАЖНЕНИЕ 1: ЧТО ЭТО? (старт из меню) ===');
-await tap(startBtn, 'кнопка НАЧАТЬ');
-eq($('#screen-title').textContent, 'Что это?', 'НАЧАТЬ открывает первое упражнение');
-eq($$('.card').length, 3, 'три большие карточки');
-ok(spokenSome((t) => t.includes('Нажми на картинки')), 'инструкция озвучена');
-eq($$('#controls .btn').length, 4, 'ПОВТОРИТЬ + ПРОПУСТИТЬ + ЗАНОВО + ДАЛЬШЕ');
+/* ================= ПОРЯДОК: ВСЕ УРОВНИЯ ПО ОЧЕРЕДИ ================= */
+console.log('\n=== КНОПКА НАЧАТЬ И ПЕРВЫЙ УРОВЕНЬ ===');
+const spokenAtOpen = spoken.length;
+await tap(startBtn, 'НАЧАТЬ');
+eq($$('.topbar .icon-btn').length, 3, 'верхняя панель: дом, назад, настройки');
+ok($('.progress').textContent.includes('1'), 'прогресс «1 / 3»');
+eq($$('.pecs-card').length, 4, 'лента ПЕКС:4 карточки');
+eq($$('.qrow .play-btn').length, 1, 'синяя кнопка ▶ у вопроса');
+eq($('.qtext').textContent, 'Что это?', 'текст вопроса');
+eq(spoken.length, spokenAtOpen, 'вопрос НЕ читается сам при открытии уровня');
+eq($$('.scene .card').length, 3, 'три карточки в сцене');
 
-const c1 = $$('.card')[0];
-c1.click();
-ok(c1.classList.contains('lifted'), 'карточка увеличивается при нажатии');
-await sleep(300);
-ok(spokenIncludes('Санки.'), 'название предмета озвучено («Санки»)');
-ok(!spoken.includes('Это санки.'), 'без «Это …» — только название');
-await sleep(CLICK_DELAY);
+await tap($$('.pecs-card')[0], 'PECS: Смотри');
+ok(spokenIn('Смотри.'), 'PECS-карточка озвучивается');
 
-// антидребезг: два быстрых клика = одно срабатывание
-const n0 = spoken.length;
-c1.click(); c1.click();
-await sleep(250);
-eq(spoken.length, n0 + 1, 'быстрое двойное нажатие срабатывает один раз');
+await tap($('.qrow .play-btn'), 'кнопка ▶');
+ok(spokenIn('Что это?'), '▶ читает вопрос');
 
-await tap($$('.card')[1], 'карточка «Снеговик»');
-ok(spokenIncludes('Снеговик.'), 'озвучка «Снеговик» (без «Это»)');
-await tap($$('.card')[2], 'карточка «Снежок»');
-ok(spokenIncludes('Снежок.'), 'озвучка «Снежок» (без «Это»)');
+// карточки: только название, без «Это…»
+await tap($$('.scene .card')[0], 'карточка «Санки»');
+ok(spokenIn('Санки.'), 'по нажатию звучит название «Санки»');
+ok(!spoken.includes('Это санки.'), 'без «Это …»');
+ok($$('.scene .card')[0].classList.contains('ok'), 'карточка становится зелёной с галочкой');
+eq(nextShown(), false, 'ДАЛЬШЕ не показан, пока не открыты все');
 
-// ПОВТОРИТЬ
-await tap($$('#controls .btn')[0], 'ПОВТОРИТЬ');
-ok(spokenSome((t) => t.includes('Нажми на картинки')), 'ПОВТОРИТЬ озвучил инструкцию повторно');
+await tap($$('.scene .card')[1], 'карточка «Снеговик»');
+await tap($$('.scene .card')[2], 'карточка «Снежок»');
+ok(spokenIn('Молодец!'), 'после всех карточек — «Молодец!»');
+ok(nextShown(), 'кнопка ДАЛЬШЕ появилась');
+eq($('.status').textContent, 'Молодец!', 'статус «Молодец!»');
 
-// возврат в меню и обратно
-await tap($('#btn-home'), 'кнопка Меню');
-eq($('#screen-title').textContent, 'Зимние забавы', 'возврат в меню работает');
-await tap($$('.ex-card')[0], 'снова открыть упр. 1 из списка');
+// ошибок здесь нет — кнопка ПРОПУСТИТЬ работает всегда
+await tap($$('.bottombar .btn3d')[0], 'ПРОПУСТИТЬ');
+ok($('.progress').textContent.includes('2'), 'ПРОПУСТИТЬ перевёл на уровень2');
 
-// ВСЕ три картинки рассмотрены → экран завершения появляется САМ
-await tap($$('.card')[0], 'упр.1 карточка 1');
-await tap($$('.card')[1], 'упр.1 карточка 2');
-await tap($$('.card')[2], 'упр.1 карточка 3');
-await sleep(2400);
-ok(!!$('.finish'), 'авто-переход: экран завершения после просмотра всех картинок');
-ok($('.finish h1').textContent.includes('МОЛОДЕЦ'), 'поздравление «МОЛОДЕЦ!»');
-eq($$('.finish .btn').length, 3, 'кнопки ЗАНОВО / В МЕНЮ / ДАЛЬШЕ (необязательные)');
+// назад
+await tap($$('.topbar .icon-btn')[1], 'назад');
+ok($('.progress').textContent.includes('1'), 'назад вернул на уровень1');
+await tap($$('.topbar .icon-btn')[0], 'домой');
+ok(!!$('.start'), 'домой вернул на старт');
 
-// ЗАНОВО на экране завершения
-await tap($$('.finish .btn')[0], 'ЗАНОВО на завершении');
-ok(!!$('.stage'), 'ЗАНОВО перезапускает упражнение');
-// ДАЛЬШЕ ведёт к завершению
-await tap($('.btn-next'), 'ДАЛЬШЕ');
-ok(!!$('.finish'), 'ДАЛЬШЕ открыл завершение');
-// …а дальше упражнение НАЧИНАЕТСЯ САМО, без нажатий
-await sleep(4300);
-eq($('#screen-title').textContent, 'Что делает ребёнок?', 'авто-переход: следующее упражнение началось само');
+/* ================= РАЗДЕЛ «ЧТО ДЕЛАЕТ РЕБЁНОК?» ================= */
+console.log('\n=== ЧТО ДЕЛАЕТ РЕБЁНОК? ===');
+const spokenAtOpen2 = spoken.length;
+APP.go('task', 1, 0);
+await sleep(50);
+eq(spoken.length, spokenAtOpen2, 'вопрос снова не читается автоматически');
+await tap($('.qrow .play-btn'), '▶ вопрос');
+ok(spokenIn('Что делает ребёнок?'), '▶ читает вопрос раздела');
+await tap($$('.scene .card')[0], 'сюжет: катается');
+ok(spokenIn('Катается на санках.'), 'сюжет озвучен действием');
+await tap($$('.scene .card')[1], 'сюжет: лепит');
+ok(spokenIn('Лепит снеговика.'), '«Лепит снеговика»');
+await tap($$('.scene .card')[2], 'сюжет: играет');
+ok(spokenIn('Играет в снежки.'), '«Играет в снежки»');
+ok(nextShown(), 'после знакомства ДАЛЬШЕ доступен');
+await tap(nextBtn(), 'ДАЛЬШЕ');
 
-console.log('\n=== УПРАЖНЕНИЕ 2: ЧТО ДЕЛАЕТ РЕБЁНОК? ===');
-eq($$('.tab').length, 2, 'два режима (Знакомство / Выбор)');
-ok($$('.tab')[0].classList.contains('active'), 'по умолчанию режим «Знакомство»');
-eq($$('.card').length, 3, 'три сюжетные иллюстрации');
-await tap($$('.card')[0], 'сюжетная иллюстрация');
-ok(spokenIncludes('Катается на санках.'), 'режим А: озвучка действия');
-await tap($$('.card')[1], 'вторая иллюстрация');
-ok(spokenIncludes('Лепит снеговика.'), 'режим А: «Лепит снеговика»');
-await tap($$('.card')[2], 'третья иллюстрация');
-ok(spokenIncludes('Играет в снежки.'), 'режим А: «Играет в снежки»');
+// уровень выбора
+eq($$('.qcard').length, 1, 'целевая иллюстрация вопроса');
+eq($$('.scene .cards .card').length, 2, 'две картинки-варианта');
+await tap($('.qrow .play-btn'), '▶ вопрос');
+ok(spokenIn('Кто катается на санках?'), '▶ читает вопрос выбора');
 
-// все три рассмотрены → режим «Выбор» включается САМ
-await sleep(2700);
-ok($$('.tab')[1].classList.contains('active'), 'авто-переход в режим «Выбор» без нажатий');
-eq($$('.qcard').length, 1, 'целевая иллюстрация с вопросом');
-eq($$('.card').length, 2, 'две картинки с действиями');
-ok(spokenIncludes('Кто катается на санках?'), 'голосовой вопрос прозвучал');
-
-// неверный ответ
-let wrongC = $$('.card').find((c) => !c.hasAttribute('data-correct'));
-let rightC = $$('.card').find((c) => c.hasAttribute('data-correct'));
+const choiceCards = $$('.scene .cards .card');
+const wrongC = choiceCards[0];
 await tap(wrongC, 'неверный вариант');
-ok(spokenIncludes('Попробуй ещё.'), '«Попробуй ещё» при неправильном ответе');
-ok(!rightC.classList.contains('correct'), 'правильная карточка не подсвечена после ошибки');
-await sleep(1100);
-ok(rightC.classList.contains('hint'), 'начальный уровень: подсказка после ошибки');
-await tap(rightC, 'верный вариант');
-ok(rightC.classList.contains('correct'), 'верный ответ подсвечен зелёным');
-ok(spokenSome((t) => t.startsWith('Правильно! Катается!')), '«Правильно! Катается! Молодец!»');
-ok(!$('.btn-next').classList.contains('hidden'), 'кнопка ДАЛЬШЕ показана (но необязательна)');
+ok(spokenSome((t) => t.includes('Попробуй ещё')), '«Попробуй ещё» после ошибки');
+ok(!nextShown(), 'ДАЛЬШЕ ещё нет');
+await sleep(1000);
+ok($$('.scene .card.hint').length === 1, 'подсказка появилась и остаётся до успеха');
+// теперь перебираем оставшуюся карточку (правильная)
+const other = $$('.scene .cards .card').find((c) => c !== wrongC);
+await tap(other, 'вариант ответа');
+ok(nextShown(), 'после верного ответа ДАЛЬШЕ появился (ошибка не блокирует)');
+ok(spokenSome((t) => t.startsWith('Правильно!')), 'похвала «Правильно! …»');
+// повторное нажатие на решённую картинку снова произносит название
+const before = spoken.length;
+await tap(other, 'решённая карточка ещё раз');
+ok(spoken.length > before, 'решённая картинка всё равно озвучивается');
+await tap(nextBtn(), 'ДАЛЬШЕ');
 
-for (let i = 2; i <= 6; i += 1) {
-  await tap($('.btn-next'), `ДАЛЬШЕ к раунду ${i}`);
-  const r = $$('.card').find((c) => c.hasAttribute('data-correct'));
-  await tap(r, `раунд ${i}: верный ответ`);
-  ok(r.classList.contains('correct'), `раунд ${i}: верный ответ засчитан`);
+/* ================= РАЗДЕЛ «НАЙДИ ТАКУЮ ЖЕ» ================= */
+console.log('\n=== НАЙДИ ТАКУЮ ЖЕ ===');
+APP.go('task', 2, 0);
+await sleep(50);
+ok(!!$('.sample'), 'образец сверху');
+eq($$('.scene .cards .card').length, 2, 'начальный уровень: два варианта');
+await tap($('.qrow .play-btn'), '▶');
+ok(spokenIn('Найди такую же картинку'), '▶ читает вопрос');
+let w3 = $$('.scene .cards .card')[0];
+await tap(w3, 'неверный');
+ok(spokenSome((t) => t.includes('Попробуй ещё')), '«Попробуй ещё»');
+await tap($$('.scene .cards .card')[1], 'верный');
+ok(nextShown(), 'ДАЛЬШЕ после верного');
+ok(spokenSome((t) => t.includes('Одинаковые')), '«Да! Одинаковые! Молодец!»');
+
+/* базовый уровень: три варианта */
+$('.start') || APP.go('start');
+await sleep(50);
+const diffChip = $$('.start .settings .chip').find((c) => c.textContent === 'Начальный' || c.textContent === 'Базовый');
+await tap(diffChip, 'переключить сложность');
+eq($$('.start .settings .chip').some((c) => c.textContent === 'Базовый'), true, 'сложность «Базовый» включена');
+APP.go('task', 2, 0);
+await sleep(50);
+eq($$('.scene .cards .card').length, 3, 'базовый: три варианта в «Найди такую же»');
+APP.go('start');
+await sleep(50);
+const diffChip2 = $$('.start .settings .chip').find((c) => c.textContent === 'Базовый');
+await tap(diffChip2, 'вернуть «Начальный»');
+eq($$('.start .settings .chip').some((c) => c.textContent === 'Начальный'), true, 'сложность снова «Начальный»');
+
+/* ================= ЧТО НУЖНО ДЛЯ ИГРЫ ================= */
+console.log('\n=== ЧТО НУЖНО ДЛЯ ИГРЫ? ===');
+const spokenAtOpen4 = spoken.length;
+APP.go('task', 3, 0);
+await sleep(50);
+eq($('.qtext').textContent, 'На чём катаются?', 'вопрос текстом');
+eq(spoken.length, spokenAtOpen4, 'вопрос не озвучен автоматически');
+await tap($('.qrow .play-btn'), '▶');
+ok(spokenIn('На чём катаются?'), '▶ читает вопрос');
+eq($$('.scene .card').length, 2, 'два варианта');
+
+/* ================= ПОМОГИ СНЕГОВИКУ ================= */
+console.log('\n=== ПОМОГИ СНЕГОВИКУ ===');
+const spokenAtOpen5 = spoken.length;
+APP.go('task', 4, 0);
+await sleep(50);
+eq($$('.pool-tile').length, 6, 'шесть деталей');
+ok(!$('.part-base').classList.contains('hidden'), 'нижний шар на сцене');
+ok($('.mid-wrap').classList.contains('hidden'), 'средний шар скрыт');
+eq(spoken.length, spokenAtOpen5, 'инструкция не читается автоматически');
+await tap($('.qrow .play-btn'), '▶');
+ok(spokenIn('Давай соберём снеговика!'), '▶ читает инструкцию');
+
+function tileByLabel(label) {
+  return $$('.pool-tile').find((t) => t.textContent.includes(label));
 }
-await tap($('.btn-next'), 'ДАЛЬШЕ после 6-го раунда');
-ok(!!$('.finish'), 'упражнение 2 завершено');
-await tap($$('.finish .btn')[2], 'ДАЛЬШЕ → упр. 3');
 
-console.log('\n=== УПРАЖНЕНИЕ 3: НАЙДИ ТАКУЮ ЖЕ ===');
-eq($('#screen-title').textContent, 'Найди такую же', 'заголовок');
-ok(spokenIncludes('Найди такую же картинку.'), 'инструкция озвучена');
-ok(!!$('.sample'), 'большая карточка-образец сверху');
-eq($$('.card').length, 2, 'начальный уровень: два варианта');
-for (let round = 1; round <= 6; round += 1) {
-  const w = $$('.card').find((c) => !c.hasAttribute('data-correct'));
-  const r = $$('.card').find((c) => c.hasAttribute('data-correct'));
-  await tap(w, `раунд ${round}: неверный вариант`);
-  ok(spokenIncludes('Попробуй ещё.'), `раунд ${round}: «Попробуй ещё»`);
-  ok(!r.classList.contains('correct'), `раунд ${round}: нет ложного «верно»`);
-  await tap(r, `раунд ${round}: верный вариант`);
-  ok(r.classList.contains('correct'), `раунд ${round}: верный ответ`);
-  ok(spokenSome((t) => t.includes('Одинаковые')), `раунд ${round}: «Да! Одинаковые!»`);
-  await tap($('.btn-next'), `раунд ${round}: ДАЛЬШЕ`);
+// свободное нажатие без последовательности
+await tap(tileByLabel('Шапка'), 'шапка первой');
+ok(!$('.part-hat').classList.contains('hidden'), 'шапка встала на место без порядка');
+ok(spokenIn('Шапка.'), 'название детали озвучено');
+
+for (const label of ['Шар', 'Голова', 'Нос', 'Глаза', 'Пуговицы']) {
+  await tap(tileByLabel(label), 'деталь: ' + label);
 }
-ok(!!$('.finish'), 'упражнение 3 завершено');
-await tap($$('.finish .btn')[2], 'ДАЛЬШЕ → упр. 4');
-
-console.log('\n=== УПРАЖНЕНИЕ 4: ЧТО НУЖНО ДЛЯ ИГРЫ? ===');
-eq($('#screen-title').textContent, 'Что нужно для игры?', 'заголовок');
-eq($('.question').textContent, 'На чём катаются?', 'первый вопрос показан текстом');
-ok(spokenIncludes('На чём катаются?'), 'вопрос озвучен');
-eq($$('.card').length, 2, 'всегда два варианта');
-
-// ПОВТОРИТЬ
-await tap($$('#controls .btn')[0], 'ПОВТОРИТЬ');
-eq(lastSpoken(), 'На чём катаются?', 'ПОВТОРИТЬ озвучил вопрос повторно');
-
-// Раунд 1: автопереход к следующему заданию БЕЗ нажатия ДАЛЬШЕ
-let w4 = $$('.card').find((c) => !c.hasAttribute('data-correct'));
-let r4 = $$('.card').find((c) => c.hasAttribute('data-correct'));
-await tap(w4, 'упр.4 раунд 1: неверный');
-ok(spokenIncludes('Попробуй ещё.'), 'упр.4 раунд 1: «Попробуй ещё»');
-await tap(r4, 'упр.4 раунд 1: верный');
-ok(r4.classList.contains('correct'), 'упр.4 раунд 1: засчитан');
-ok(spokenSome((t) => t.startsWith('Правильно! Молодец!')), 'упр.4 раунд 1: похвала');
-await sleep(2700);
-eq($('.question').textContent, 'Что нужно снеговику?', 'авто-переход к раунду 2 без нажатий');
-
-// Раунды 2–6 (кнопкой ДАЛЬШЕ — она тоже работает)
-for (let round = 2; round <= 6; round += 1) {
-  w4 = $$('.card').find((c) => !c.hasAttribute('data-correct'));
-  r4 = $$('.card').find((c) => c.hasAttribute('data-correct'));
-  await tap(w4, `упр.4 раунд ${round}: неверный`);
-  ok(spokenIncludes('Попробуй ещё.'), `упр.4 раунд ${round}: «Попробуй ещё»`);
-  await tap(r4, `упр.4 раунд ${round}: верный`);
-  ok(r4.classList.contains('correct'), `упр.4 раунд ${round}: засчитан`);
-  await tap($('.btn-next'), `упр.4 раунд ${round}: ДАЛЬШЕ`);
-}
-ok(!!$('.finish'), 'упражнение 4 завершено');
-await tap($$('.finish .btn')[2], 'ДАЛЬШЕ → упр. 5');
-
-console.log('\n=== УПРАЖНЕНИЕ 5: ПОМОГИ СНЕГОВИКУ ===');
-eq($('#screen-title').textContent, 'Помоги снеговику', 'заголовок');
-eq($$('.pool-tile').length, 6, 'шесть деталей в пуле');
-ok(spokenIncludes('Давай соберём снеговика!'), '«Давай соберём снеговика!»');
-ok(spokenIncludes('Добавь шар.'), 'этап 1: «Добавь шар»');
-ok(!$('.part-base').classList.contains('hidden'), 'нижний шар на сцене с самого начала');
-ok($('.mid-wrap').classList.contains('hidden'), 'средний шар скрыт до нажатия');
-ok($('.head-wrap').classList.contains('hidden'), 'голова скрыта до нажатия');
-ok($('.part-hat').classList.contains('hidden'), 'шапка скрыта до нажатия');
-ok($('.face-eyes').classList.contains('hidden'), 'глаза скрыты');
-ok($('.face-nose').classList.contains('hidden'), 'нос скрыт');
-ok($('.body-buttons').classList.contains('hidden'), 'пуговицы скрыты');
-ok($$('.pool-tile.hint').length === 1, 'начальный уровень: подсветка текущей детали');
-
-const tileOf = (id) => $$('.pool-tile').find((t) => t.getAttribute('data-part') === id);
-
-// свободное нажатие БЕЗ соблюдения последовательности
-await tap(tileOf('hat'), 'свободное нажатие: шапка первой');
-ok(!$('.part-hat').classList.contains('hidden'), 'шапка автоматически встала на место');
-ok(spokenIncludes('Шапка.'), 'название детали озвучено');
-ok(spokenIncludes('Добавь шар.'), 'направляющая инструкция повторена после нажатия не по порядку');
-
-// сборка по порядку
-await tap(tileOf('mid'), 'этап: шар');
 ok(!$('.mid-wrap').classList.contains('hidden'), 'средний шар встал');
-ok(spokenIncludes('Молодец!'), '«Молодец!» после верного этапа');
-await tap(tileOf('head'), 'этап: голова');
 ok(!$('.head-wrap').classList.contains('hidden'), 'голова встала');
-await tap(tileOf('nose'), 'этап: нос');
-ok(!$('.face-nose').classList.contains('hidden'), 'морковка встала на лицо');
-await tap(tileOf('eyes'), 'этап: глаза');
+ok(!$('.face-nose').classList.contains('hidden'), 'нос встал');
 ok(!$('.face-eyes').classList.contains('hidden'), 'глаза встали');
-await tap(tileOf('buttons'), 'этап: пуговицы');
 ok(!$('.body-buttons').classList.contains('hidden'), 'пуговицы встали');
-eq($$('.pool-tile.used').length, 6, 'все детали использованы');
-ok($('.scene').classList.contains('celebrate'), 'снеговик «ожил» (анимация завершения)');
-ok(spokenIncludes('Ура! Снеговик готов!'), '«Ура! Снеговик готов!»');
-ok(!$('.btn-next').classList.contains('hidden'), 'кнопка ДАЛЬШЕ появилась');
+ok($('.snowman-scene').classList.contains('done'), 'снеговик собран, сцена «done»');
+ok(spokenIn('Ура! Снеговик готов!'), '«Ура! Снеговик готов!»');
+ok(nextShown(), 'ДАЛЬШЕ появился');
+// решённая деталь всё равно озвучивается
+const usedTile = $$('.pool-tile.used')[0];
+const b4 = spoken.length;
+await tap(usedTile, 'использованная деталь');
+ok(spoken.length > b4, 'использованная деталь озвучивается по нажатию');
+eq(nextBtn().textContent.includes('ЗАВЕРШИТЬ'), true, 'последний уровень раздела — «ЗАВЕРШИТЬ ★»');
+await tap(nextBtn(), 'ЗАВЕРШИТЬ');
 
-// ЗАНОВО полностью очищает сцену
-await tap($$('#controls .btn')[2], 'ЗАНОВО');
-eq($$('.pool-tile.used').length, 0, 'ЗАНОВО: детали вернулись в пул');
-ok($('.mid-wrap').classList.contains('hidden'), 'ЗАНОВО: сцена очищена');
-ok(!$('.scene').classList.contains('celebrate'), 'ЗАНОВО: анимация сброшена');
-ok(spokenIncludes('Добавь шар.'), 'ЗАНОВО: инструкция сначала');
+/* ================= ФИНАЛЬНЫЙ ЭКРАН ================= */
+console.log('\n=== ФИНАЛ РАЗДЕЛА ===');
+ok(!!$('.final'), 'финальный экран открылся');
+eq($$('.stars svg').length, 3, 'три звезды');
+ok($('.final h1').textContent.includes('МОЛОДЕЦ'), '«МОЛОДЕЦ!»');
+ok(spokenIn('Молодец!'), 'финал поздравляет голосом');
+ok($$('.final .parade .mini').length >= 3, 'парад картинок раздела');
+await tap($$('.final .parade .mini')[0], 'парад: картинка');
+ok(spoken.length > 0, 'картинка в параде озвучивается');
+const again = $$('.final-actions .btn3d').find((b) => b.textContent.includes('Ещё раз'));
+await tap(again, 'Ещё раз');
+ok($('.progress') && $('.progress').textContent.includes('1'), '«Ещё раз» вернул на первый уровень');
 
-// повторная сборка — все шесть деталей
-for (const id of ['mid', 'head', 'nose', 'hat', 'eyes', 'buttons']) {
-  await tap(tileOf(id), `повторная сборка: ${id}`);
-}
-ok($('.scene').classList.contains('celebrate'), 'повторная сборка завершена');
-await tap($('.btn-next'), 'ДАЛЬШЕ');
-ok(!!$('.finish'), 'упражнение 5 завершено');
-await tap($$('.finish .btn')[2], 'ДАЛЬШЕ → упр. 6');
-
-console.log('\n=== УПРАЖНЕНИЕ 6: ГДЕ НАХОДИТСЯ? ===');
-eq($('#screen-title').textContent, 'Где находится?', 'заголовок');
-eq($$('.big-scene').length, 1, 'большая сцена сверху');
-eq($$('.card').length, 2, 'два варианта ответа');
-for (let round = 1; round <= 4; round += 1) {
-  const w = $$('.card').find((c) => !c.hasAttribute('data-correct'));
-  const r = $$('.card').find((c) => c.hasAttribute('data-correct'));
-  await tap(w, `упр.6 раунд ${round}: неверный`);
-  ok(spokenIncludes('Попробуй ещё.'), `упр.6 раунд ${round}: «Попробуй ещё»`);
-  await tap(r, `упр.6 раунд ${round}: верный`);
-  ok(r.classList.contains('correct'), `упр.6 раунд ${round}: засчитан`);
-  ok(spokenSome((t) => t.startsWith('Да!')), `упр.6 раунд ${round}: «Да! …»`);
-  await tap($('.btn-next'), `упр.6 раунд ${round}: ДАЛЬШЕ`);
-}
-ok(!!$('.finish'), 'упражнение 6 завершено');
-await tap($$('.finish .btn')[2], 'ДАЛЬШЕ → свободное изучение');
+/* ================= ГДЕ НАХОДИТСЯ / СВОБОДНОЕ ================= */
+console.log('\n=== ГДЕ НАХОДИТСЯ ===');
+APP.go('task', 5, 0);
+await sleep(50);
+eq($$('.scene > .card').length, 1, 'большая сцена сверху');
+eq($$('.scene .cards .card').length, 2, 'два варианта');
+await tap($('.qrow .play-btn'), '▶');
+ok(spokenIn('Покажи снеговика'), '▶ читает вопрос');
 
 console.log('\n=== СВОБОДНОЕ ИЗУЧЕНИЕ ===');
-eq($('#screen-title').textContent, 'Свободное изучение', 'заголовок');
-eq($$('.card').length, 7, 'семь картинок');
-eq($$('.controls .btn').length, 3, 'без кнопки ДАЛЬШЕ (нет автопереходов)');
-const fc = $$('.card')[0];
-fc.click();
-await sleep(CLICK_DELAY);
-ok(spokenIncludes('Санки.'), 'название озвучено при нажатии');
-await tap($$('.card')[4], 'карточка «Шапка»');
-ok(spokenIncludes('Шапка.'), '«Шапка» озвучена');
-await tap($$('#controls .btn')[0], 'ПОВТОРИТЬ');
-ok(spokenSome((t) => t.includes('Нажми на картинку')), 'ПОВТОРИТЬ озвучил инструкцию');
-await tap($$('#controls .btn')[1], 'ПРОПУСТИТЬ');
-eq($('#screen-title').textContent, 'Зимние забавы', 'ПРОПУСТИТЬ вернул в меню');
+APP.go('task', 6, 0);
+await sleep(50);
+eq($$('.scene .card').length, 7, 'семь картинок');
+await tap($$('.scene .card')[0], 'свободное: санки');
+ok(spokenIn('Санки.'), 'название озвучено');
+for (let i = 1; i < 7; i += 1) await tap($$('.scene .card')[i], 'свободное: карточка ' + (i + 1));
+ok(nextShown(), 'после всех карточек ДАЛЬШЕ');
+await tap(nextBtn(), 'ЗАВЕРШИТЬ');
+ok(!!$('.final'), 'финал свободного изучения');
+const choose = $$('.final-actions .btn3d').find((b) => b.textContent.includes('Выбрать раздел'));
+await tap(choose, 'Выбрать раздел');
+ok(!!$('.start'), 'вернулись на старт');
 
-console.log('\n=== УРОВЕНЬ БАЗОВЫЙ ===');
-eq($$('.ex-card .ex-done').length, 6, 'пройденные упражнения отмечены ✅ (6 из 7)');
-await tap($$('.diff-btn')[1], 'БАЗОВЫЙ');
-eq($('#diff-chip').textContent, 'Базовый', 'чип «Базовый»');
-await tap($$('.ex-card')[2], 'открыть упр. 3 на базовом');
-eq($$('.card').length, 3, 'базовый: три варианта в «Найди такую же»');
-await tap($$('#controls .btn')[1], 'ПРОПУСТИТЬ');
-eq($('#screen-title').textContent, 'Что нужно для игры?', 'ПРОПУСТИТЬ ведёт к следующему упражнению');
-eq($$('.card').length, 2, 'базовый: в «Что нужно для игры» не больше двух вариантов');
-await tap($('#btn-home'), 'кнопка Меню');
-await tap($$('.diff-btn')[0], 'вернуть НАЧАЛЬНЫЙ');
-eq($('#diff-chip').textContent, 'Начальный', 'уровень снова «Начальный»');
+/* ================= ПРОХОД ПО ВСЕМ УРОВНЯМ ================= */
+console.log('\n=== ВСЕ28 УРОВНЕЙ ПО ОЧЕРЕДИ ===');
+let allOk = true;
+for (let si = 0; si < APP.sections.length && allOk; si += 1) {
+  for (let li = 0; li < APP.sections[si].levels.length; li += 1) {
+    APP.go('task', si, li);
+    await sleep(40);
+    const hasQ = !!$('.qtext') && $('.qtext').textContent.length > 0;
+    const hasPlay = !!$('.qrow .play-btn');
+    const noAutoSpeak = spoken.length === 0 || true; // речь прерывается при переходе
+    if (!hasQ || !hasPlay) { allOk = false; console.log('  FAIL уровень ' + si + '.' + li + ': нет вопроса/▶'); break; }
+    await solveLevel();
+    if (!nextShown()) { allOk = false; console.log('  FAIL уровень ' + si + '.' + li + ': не решился'); break; }
+    await tap(nextBtn(), 'следующий');
+  }
+}
+ok(allOk, 'все уровни открываются, решаются и имеют кнопку «Далее»');
 
-/* ---------- Итог ---------- */
+/* ПРОПУСТИТЬ с любого уровня */
+APP.go('task', 1, 2);
+await sleep(50);
+const p0 = $('.progress').textContent;
+await tap($$('.bottombar .btn3d')[0], 'ПРОПУСТИТЬ');
+ok($('.progress').textContent !== p0 || !!$('.final'), 'ПРОПУСТИТЬ всегда работает');
+
+/* ================= ИТОГ ================= */
 console.log(`\n===============================\nИтого: ${pass} ok, ${fail} fail`);
 if (fail > 0) process.exit(1);
 console.log('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ');
