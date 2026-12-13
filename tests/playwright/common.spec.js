@@ -23,7 +23,8 @@ test('все картинки на экранах — встроенные data:
     expect(bad, label).toEqual([]);
   };
   await check('старт');
-  for (let si = 0; si < 7; si += 1) {
+  const nSec = await page.evaluate(() => window.__APP.sections.length);
+  for (let si = 0; si < nSec; si += 1) {
     const count = await page.evaluate((s) => window.__APP.sections[s].levels.length, si);
     for (let li = 0; li < count; li += 1) {
       await page.evaluate(([s, l]) => window.__APP.go('task', s, l), [si, li]);
@@ -105,7 +106,8 @@ test('кнопка «ВСЕ УРОВНИЯ» идёт подряд через р
   }
   expect(await page.evaluate(() => window.__APP.state.sec)).toBe(1);
   expect(await page.evaluate(() => window.__APP.state.screen)).toBe('task');
-  expect(await page.textContent('.progress')).toContain('28');
+  const totalNow = await page.evaluate(() => window.__APP.totalLevels);
+  expect(await page.textContent('.progress')).toContain(String(totalNow));
   // последний уровень всего запуска — ЗАВЕРШИТЬ, дальше финал
   await page.evaluate(() => window.__APP.go('task', 6, 0, true));
   await page.waitForTimeout(150);
@@ -126,7 +128,8 @@ test('нет прокрутки на5 размерах экрана — все �
     await page.waitForTimeout(120);
     await assertNoScroll(page, w, h);
     // все уровни
-    for (let si = 0; si < 7; si += 1) {
+    const nSec = await page.evaluate(() => window.__APP.sections.length);
+    for (let si = 0; si < nSec; si += 1) {
       const count = await page.evaluate((s) => window.__APP.sections[s].levels.length, si);
       for (let li = 0; li < count; li += 1) {
         await page.evaluate(([s, l]) => window.__APP.go('task', s, l), [si, li]);
@@ -140,5 +143,5 @@ test('нет прокрутки на5 размерах экрана — все �
       // добить оставшиеся уровни без строгой проверки — здесь важен размер
     }
   }
-  expect(total).toBe(28);
+  expect(total).toBe(32);
 });

@@ -18,5 +18,15 @@
   "ура снеговик готов": "ura_snegovik_gotov.mp3",
   "шар": "shar.mp3",
   "голова": "golova.mp3",
-  "нос": "nos.mp3"
+  "нос": "nos.mp3",
+  "тень": "ten.mp3",
+  "найди предмет по звуку": "naydi_predmet_po_zvuku.mp3",
+  "соедини предмет и тень": "soedini_predmet_i_ten.mp3",
+  "соедини звук и предмет": "soedini_zvuk_i_predmet.mp3",
+  "правильно санки молодец": "pravilno_sanki_molodec.mp3",
+  "правильно снеговик молодец": "pravilno_snegovik_molodec.mp3",
+  "молодец": "molodec.mp3",
+  "попробуй ещё": "poprobuy_eschyo.mp3",
+  "смотри": "smotri.mp3",
+  "слушай": "slushay.mp3"
 }

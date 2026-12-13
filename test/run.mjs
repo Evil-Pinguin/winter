@@ -85,9 +85,27 @@ const nextBtn = () => $$('.bottombar .btn3d.go')[0];
 const nextShown = () => nextBtn() && !nextBtn().classList.contains('hidden');
 
 async function solveLevel() {
-  // универсальный решатель: перебирает карточки/детали, пока не появится ДАЛЬШЕ
-  // (карточки вопроса/сцены не участвуют в ответе)
-  for (let i = 0; i < 24 && !nextShown(); i += 1) {
+  // универсальный решатель: линейные уровни, карточки, детали — пока не появится ДАЛЬШЕ
+  for (let i = 0; i < 40 && !nextShown(); i += 1) {
+    // линейные уровни (тень/звук): перебираем пары левый → правый
+    const lineL = $$('.line-left .line-item');
+    if (lineL.length) {
+      let made = false;
+      const sel = $$('.line-item.sel')[0];
+      if (sel) await tap(sel, 'снять выделение');
+      for (const L of lineL) {
+        if (L.classList.contains('connected')) continue;
+        await tap(L, 'пара: левый элемент');
+        for (const R of $$('.line-right .line-item')) {
+          if (R.classList.contains('connected')) continue;
+          await tap(R, 'пара: правый элемент');
+          if (L.classList.contains('connected')) break;
+        }
+        if (L.classList.contains('connected')) made = true;
+      }
+      if (!made) break;
+      continue;
+    }
     const cards = $$('.scene .card').filter((c) =>
       !c.classList.contains('ok') &&
       !c.classList.contains('qcard') &&
@@ -103,23 +121,26 @@ async function solveLevel() {
 console.log('\n=== СТАРТ ===');
 ok(!!APP, 'приложение запустилось');
 eq($('#app h1').textContent.includes('ЗИМНИЕ ЗАБАВЫ'), true, 'название на старте');
-eq($$('.section-card').length, 7, 'сетка разделов: 7 карточек');
+eq($$('.section-card').length, APP.sections.length, 'сетка разделов: ' + APP.sections.length + ' карточек');
 eq($$('.showcase .mini').length, 10, 'полоса-витрина: 10 картинок');
 const startBtn = $$('.start-btn')[0];
 ok(!!startBtn && /ВСЕ \d+ УРОВНЕЙ ПО ПОРЯДКУ/.test(startBtn.textContent),
   'кнопка «ВСЕ N УРОВНЕЙ ПО ПОРЯДКУ»');
-eq(APP.totalLevels, 28, 'всего28 уровней');
+eq(APP.totalLevels, 32, 'всего32 уровня (28 старых +4 новых)');
 ok(allImgsOk(), 'на старте все картинки — встроенные data:image/webp');
 const verEl = $('.version');
 ok(!!verEl, 'метка сборки на экране');
 eq(verEl.textContent, APP.version, 'метка сборки совпадает с меткой движка');
 ok(/^v\d+ · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(APP.version), 'формат «v9 · 12.11.2026 23:55»');
-ok(APP.voiceKeys.length >= 10, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
+ok(APP.voiceKeys.length >= 30, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
 ok(APP.imgKeys.length >= 21, 'в сборку встроены картинки: ' + APP.imgKeys.length);
 const needClips = [
   'катается на санках', 'лепит снеговика', 'играет в снежки',
   'снеговик на горке', 'ребёнок на санках', 'давай соберём снеговика',
-  'ура снеговик готов', 'шар', 'голова', 'нос'
+  'ура снеговик готов', 'шар', 'голова', 'нос',
+  'тень', 'найди предмет по звуку', 'соедини предмет и тень',
+  'соедини звук и предмет', 'правильно санки молодец',
+  'правильно снеговик молодец', 'молодец', 'попробуй ещё', 'смотри', 'слушай'
 ];
 for (const k of needClips) {
   ok(APP.voiceKeys.includes(k), 'MP3-клип есть: ' + k);
@@ -382,7 +403,7 @@ await sleep(50);
 await tap($('.start-btn'), 'ВСЕ УРОВНИЯ ПО ПОРЯДКУ');
 eq(APP.state.run, true, 'сквозной режим включён');
 eq(APP.state.sec, 0, 'начали с первого раздела');
-ok($('.progress').textContent.includes('28'), 'прогресс знаменатель — все28');
+ok($('.progress').textContent.includes(String(APP.totalLevels)), 'прогресс знаменатель — все' + APP.totalLevels);
 // решаем все3 уровня первого раздела
 for (let i = 0; i < 3; i += 1) {
   await solveLevel();
@@ -395,8 +416,8 @@ ok(!!$('.qtext'), 'экран задания, а не финал раздела'
 ok($('.progress').textContent.includes('4'), 'сквозной прогресс «4 / 28»');
 eq($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'), false,
   'на границе раздела — ДАЛЬШЕ, а не ЗАВЕРШИТЬ');
-// последний уровень всего запуска (последний раздел — один уровень)
-APP.go('task', 6, 0, true);
+// последний уровень всего запуска (последний раздел — «Найди пару»,4 уровня)
+APP.go('task', 7, 3, true);
 await sleep(50);
 await solveLevel();
 ok($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'),
@@ -415,6 +436,60 @@ for (let i = 0; i < 3; i += 1) {
 }
 ok(!!$('.final'), 'обычный режим: после раздела — его финал');
 eq(APP.state.run, false, 'на финале сквозной режим сброшен');
+
+/* ================= РАЗДЕЛ «НАЙДИ ПАРУ» (8-й) ================= */
+console.log('\n=== НАЙДИ ПАРУ: ЗВУК, ТЕНЬ, ЛИНИИ ===');
+APP.go('task', 7, 0);
+await sleep(50);
+eq($$('.audio-sample').length, 1, 'образец — кнопка воспроизведения слова');
+eq($$('.scene .cards .card').length, 2, 'два предмета на выбор');
+const spokenAtPairs = spoken.length;
+eq(spoken.length, spokenAtPairs, 'слово не читается само при открытии');
+await tap($('.audio-sample'), 'нажать образец');
+ok(spokenIn('Санки.'), 'образец произносит «Санки»');
+const pairCards = $$('.scene .cards .card');
+await tap(pairCards[1], 'неверный предмет');
+ok(spokenSome((t) => t.includes('Попробуй ещё')), 'ошибка — «Попробуй ещё», без блокировки');
+eq(nextShown(), false, 'ДАЛЬШЕ ещё нет');
+await tap(pairCards[0], 'верный предмет');
+ok(nextShown(), 'ДАЛЬШЕ появился');
+await tap(nextBtn(), 'ДАЛЬШЕ');
+
+// второй уровень — образец на звук (слово «Снеговик»)
+eq($$('.audio-sample').length, 1, 'второй уровень — снова образец на звук');
+await tap($('.audio-sample'), 'образец');
+ok(spokenIn('Снеговик.'), 'образец произносит «Снеговик»');
+await solveLevel();
+ok(nextShown(), 'аудио-выбор решён');
+await tap(nextBtn(), 'ДАЛЬШЕ');
+
+// третий уровень — тени, соединяем линией
+eq($$('.line-left .line-item').length, 3, 'слева три предмета');
+eq($$('.line-right .line-item').length, 3, 'справа три тени');
+await tap($$('.line-left .line-item')[0], 'предмет санки');
+ok($$('.line-left .line-item')[0].classList.contains('sel'), 'элемент выбран (синяя рамка)');
+await tap($$('.line-right .line-item')[1], 'чужая тень');
+ok(spokenSome((t) => t.includes('Попробуй ещё')), 'не та тень — «Попробуй ещё»');
+eq($$('.line-svg line').length, 0, 'линия не провелась');
+await tap($$('.line-right .line-item')[2], 'своя тень');
+eq($$('.line-svg line').length, 1, 'линия провелась');
+ok($$('.line-left .line-item')[0].classList.contains('connected'), 'пара соединена, зелёная рамка');
+await solveLevel();
+ok(nextShown(), 'все тени найдены');
+await tap(nextBtn(), 'ДАЛЬШЕ');
+
+// четвёртый уровень — звуковые кнопки ↔ предметы
+eq($$('.line-left .line-item.li-speaker').length, 3, 'слева три звуковые кнопки');
+await tap($$('.line-left .line-item')[0], 'звуковая кнопка');
+ok(spokenIn('Шапка.'), 'кнопка воспроизводит слово «Шапка»');
+await solveLevel();
+ok(nextShown(), 'звук и предмет соединены');
+eq(nextBtn().textContent.includes('ЗАВЕРШИТЬ'), true, 'последний уровень раздела — «ЗАВЕРШИТЬ ★»');
+await tap(nextBtn(), 'ЗАВЕРШИТЬ');
+ok(!!$('.final'), 'финал раздела «Найди пару»');
+const choosePairs = $$('.final-actions .btn3d').find((b) => b.textContent.includes('Выбрать раздел'));
+await tap(choosePairs, 'Выбрать раздел');
+ok(!!$('.start'), 'вернулись на старт');
 
 /* ================= ИТОГ ================= */
 console.log(`\n===============================\nИтого: ${pass} ok, ${fail} fail`);

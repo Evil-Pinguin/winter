@@ -29,9 +29,30 @@ async function nextVisible(page) {
   });
 }
 
-/** Универсально решает текущий уровень (карточки/детали), пока не появится ДАЛЬШЕ. */
+/** Универсально решает текущий уровень (линии, карточки, детали), пока не появится ДАЛЬШЕ. */
 async function solveLevel(page) {
-  for (let i = 0; i < 24 && !(await nextVisible(page)); i += 1) {
+  for (let i = 0; i < 40 && !(await nextVisible(page)); i += 1) {
+    // линейные уровни (тень/звук): одна пара за итерацию
+    const lineRes = await page.evaluate(() => {
+      const Ls = [...document.querySelectorAll('.line-left .line-item')];
+      if (!Ls.length) return 'skip';
+      const sel = document.querySelector('.line-item.sel');
+      if (sel) { sel.click(); return 'deselect'; }
+      const L = Ls.find((el) => !el.classList.contains('connected'));
+      if (!L) return 'none';
+      L.click();
+      for (const R of [...document.querySelectorAll('.line-right .line-item')]) {
+        if (R.classList.contains('connected')) continue;
+        R.click();
+        if (L.classList.contains('connected')) return 'ok';
+      }
+      return 'stuck';
+    });
+    if (lineRes === 'none' || lineRes === 'stuck') break;
+    if (lineRes === 'ok' || lineRes === 'deselect') {
+      await page.waitForTimeout(360);
+      continue;
+    }
     const clicked = await page.evaluate((step) => {
       const notOk = (c) =>
         !c.classList.contains('ok') &&

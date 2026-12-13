@@ -107,6 +107,15 @@
       levels: [
         { type: 'free', q: 'Нажми на картинку', items: ['sled', 'snowman', 'snowball', 'carrot', 'hat', 'snow', 'hill'] }
       ]
+    },
+    {
+      id: 'pairs', title: 'Найди пару', sub: 'Слово, тень и звук', icon: 'sled',
+      levels: [
+        { type: 'audiochoice', q: 'Найди предмет по звуку', word: 'sled', options: ['sled', 'snowball'], answer: 'sled', praise: 'Правильно! Санки! Молодец!' },
+        { type: 'audiochoice', q: 'Найди предмет по звуку', word: 'snowman', options: ['carrot', 'snowman'], answer: 'snowman', praise: 'Правильно! Снеговик! Молодец!' },
+        { type: 'shadowline', q: 'Соедини предмет и тень', pairs: ['sled', 'snowman', 'carrot'], praise: 'Все пары найдены! Молодец!' },
+        { type: 'soundline', q: 'Соедини звук и предмет', pairs: ['hat', 'snowball', 'car'], praise: 'Все пары найдены! Молодец!' }
+      ]
     }
   ];
 
@@ -778,6 +787,136 @@
       scene.append(area);
 
       if (settings.difficulty === 'easy') tiles[SNOWMAN_STEPS[0].id].classList.add('hint');
+    }
+
+    /* --- образец = кнопка воспроизведения слова --- */
+    if (lvl.type === 'audiochoice') {
+      const speaker = h('button', { class: 'audio-sample', type: 'button' }, '🔊');
+      guard(speaker, () => Speech.speak(NAMES[lvl.word]));
+      scene.append(h('div', { class: 'audio-sample-wrap' },
+        speaker,
+        h('span', { class: 'audio-sample-label' }, 'Послушай')));
+
+      const opts = lvl.options.slice();
+      if (state.lvl % 2 === 1) opts.reverse();
+      const grid = h('div', { class: 'cards cols-2' });
+      let correctCard = null;
+      opts.forEach((key) => {
+        const card = picCard(key, {
+          noLabel: true,
+          onTap: (c) => {
+            if (solved) { Speech.speak(NAMES[key]); return; }
+            if (key === lvl.answer) {
+              c.classList.add('ok');
+              setHint(null);
+              solve();
+              Speech.speak([NAMES[key], lvl.praise]);
+            } else {
+              wrong(c, NAMES[key], correctCard);
+            }
+          },
+          onHover: () => Speech.speak(NAMES[key])
+        });
+        if (key === lvl.answer) correctCard = card;
+        grid.append(card);
+      });
+      scene.append(grid);
+    }
+
+    /* --- соедини линией: предмет↔тень или звук↔предмет --- */
+    if (lvl.type === 'shadowline' || lvl.type === 'soundline') {
+      const pairs = lvl.pairs;
+      const soundLeft = lvl.type === 'soundline';
+      // правая колонка со сдвигом, чтобы пары не стояли напротив друг друга
+      const rightOrder = pairs.slice(1).concat(pairs.slice(0, 1));
+      const wrap = h('div', { class: 'line-game' });
+      const svg = h('svg', { class: 'line-svg', xmlns: 'http://www.w3.org/2000/svg' });
+      const colL = h('div', { class: 'line-col line-left' });
+      const colR = h('div', { class: 'line-col line-right' });
+      wrap.append(svg, colL, colR);
+
+      const els = {};
+      let selected = null;
+      const connected = new Set();
+
+      function centerOf(el) {
+        const a = el.getBoundingClientRect();
+        const b = wrap.getBoundingClientRect();
+        return { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top };
+      }
+      function drawLine(key) {
+        const p1 = centerOf(els[key].left);
+        const p2 = centerOf(els[key].right);
+        svg.append(h('line', {
+          x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+          stroke: '#58CC02', 'stroke-width': 7, 'stroke-linecap': 'round'
+        }));
+      }
+
+      function makeItem(key, side) {
+        const left = side === 'left';
+        const isSoundBtn = soundLeft && left;
+        const isShadow = !soundLeft && !left;
+        const inner = isSoundBtn
+          ? h('span', { class: 'li-sound' }, '🔊')
+          : h('img', { class: isShadow ? 'li-shadow' : '', src: imgSrc(key), alt: '' });
+        const el = h('button', {
+          class: 'line-item' + (isSoundBtn ? ' li-speaker' : ''), type: 'button'
+        }, inner);
+        (els[key] = els[key] || {})[side] = el;
+
+        guard(el, () => {
+          const spoken = isShadow ? 'Тень.' : NAMES[key];
+          if (connected.has(key)) { Speech.speak(spoken); return; }
+          if (!selected) {
+            selected = { key, side, el };
+            el.classList.add('sel');
+            Speech.speak(spoken);
+            return;
+          }
+          if (selected.el === el) {
+            el.classList.remove('sel');
+            selected = null;
+            Speech.speak(spoken);
+            return;
+          }
+          if (selected.side === side) {
+            selected.el.classList.remove('sel');
+            selected = { key, side, el };
+            el.classList.add('sel');
+            Speech.speak(spoken);
+            return;
+          }
+          if (selected.key === key) {
+            connected.add(key);
+            selected.el.classList.remove('sel');
+            selected.el.classList.add('connected');
+            el.classList.add('connected');
+            selected = null;
+            drawLine(key);
+            if (connected.size === pairs.length) {
+              solve();
+              Speech.speak([spoken, lvl.praise || 'Молодец!']);
+            } else {
+              status.classList.remove('calm');
+              status.textContent = 'Молодец!';
+              Speech.speak([spoken, 'Молодец!']);
+            }
+          } else {
+            const hintEl = selected.side === 'left'
+              ? els[selected.key].right : els[selected.key].left;
+            status.classList.add('calm');
+            status.textContent = 'Попробуй ещё.';
+            Speech.speak([spoken, 'Попробуй ещё.']);
+            setHint(hintEl);
+          }
+        });
+        return el;
+      }
+
+      pairs.forEach((key) => colL.append(makeItem(key, 'left')));
+      rightOrder.forEach((key) => colR.append(makeItem(key, 'right')));
+      scene.append(wrap);
     }
 
     /* подсказка для первого промаха — остаётся до успеха (уже в wrong()) */
