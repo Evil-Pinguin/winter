@@ -36,10 +36,10 @@ const ctx = {
 
 /* ---------- PECS-панель ---------- */
 const PECS = [
-  { label: 'Смотри', icon: '👀' },
-  { label: 'Слушай', icon: '👂' },
-  { label: 'Нажми', icon: '👆' },
-  { label: 'Молодец', icon: '👍' },
+  { label: 'Смотри', icon: 'assets/img/pecs_look.png' },
+  { label: 'Слушай', icon: 'assets/img/pecs_listen.png' },
+  { label: 'Нажми', icon: 'assets/img/pecs_tap.png' },
+  { label: 'Молодец', icon: 'assets/img/pecs_great.png' },
 ];
 
 function renderPecs() {
@@ -47,7 +47,7 @@ function renderPecs() {
   box.innerHTML = '';
   for (const item of PECS) {
     const b = h('button', { type: 'button', 'aria-label': item.label },
-      h('span', { class: 'pecs-icon' }, item.icon),
+      h('img', { class: 'pecs-img', src: item.icon, alt: '', draggable: 'false' }),
       h('span', {}, item.label)
     );
     guardClick(b, () => Voice.speak(item.label + '.'));

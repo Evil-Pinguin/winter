@@ -185,7 +185,13 @@ button {
   border-bottom-width: 2px;
   background: var(--blue-soft);
 }
-.pecs .pecs-icon { font-size: clamp(17px, 2.4vw, 21px); line-height: 1; }
+.pecs .pecs-img {
+  width: clamp(24px, 3vw, 32px);
+  height: clamp(24px, 3vw, 32px);
+  object-fit: contain;
+  flex-shrink: 0;
+  pointer-events: none;
+}
 
 /* ---------- Экран ---------- */
 .screen {

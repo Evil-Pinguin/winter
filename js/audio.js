@@ -23,9 +23,12 @@ function pickVoice() {
   try { voices = speechSynthesis.getVoices() || []; } catch (e) { return; }
   const ru = voices.filter((v) => v && (v.lang || '').toLowerCase().startsWith('ru'));
   if (!ru.length) { voice = null; return; }
-  const female = /female|женск|milena|alena|katya|victoria|viktoria|milana|polina|anna|sveta|natasha|milana|google русск|google ru|ru-ru/i;
+  // Ищем женский голос: явные признаки → известные женские имена → любой русский
+  const explicit = /female|женск|woman/i;
+  const named = /milena|alena|katya|victoria|viktoria|milana|polina|anna|sveta|svetlana|tatiana|tatyana|natasha|alice|alyce|clara|smilla|yandex|google русск|google ru/i;
   voice =
-    ru.find((v) => female.test(v.name)) ||
+    ru.find((v) => explicit.test(v.name)) ||
+    ru.find((v) => named.test(v.name)) ||
     ru.find((v) => /google/i.test(v.name)) ||
     ru[0];
 }
@@ -66,8 +69,9 @@ function speakOne(text) {
       const u = new SpeechSynthesisUtterance(text);
       if (voice) u.voice = voice;
       u.lang = (voice && voice.lang) || 'ru-RU';
-      u.rate = 0.95;
-      u.pitch = 1.08;
+      // спокойный, доброжелательный, чуть более высокий (женственный) тембр
+      u.rate = 0.92;
+      u.pitch = 1.2;
       u.volume = 1;
       u.onend = done;
       u.onerror = done;

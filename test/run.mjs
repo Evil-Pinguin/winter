@@ -84,6 +84,8 @@ await sleep(150);
 console.log('\n=== ГЛАВНОЕ МЕНЮ ===');
 eq($$('.ex-card').length, 7, 'в меню 7 упражнений');
 eq($$('#pecs button').length, 4, 'PECS-панель: 4 карточки');
+eq($$('#pecs img.pecs-img').length, 4, 'PECS-карточки с картинками');
+ok($$('#pecs img.pecs-img').every((i) => (i.getAttribute('src') || '').startsWith('assets/img/pecs_')), 'у PECS-карточек свои иллюстрации');
 ok($('#btn-home').classList.contains('hidden'), 'кнопка «Меню» скрыта на главном экране');
 eq($('#screen-title').textContent, 'Зимние забавы', 'заголовок экрана');
 const startBtn = $('.btn-start');
@@ -111,7 +113,8 @@ const c1 = $$('.card')[0];
 c1.click();
 ok(c1.classList.contains('lifted'), 'карточка увеличивается при нажатии');
 await sleep(300);
-ok(spokenIncludes('Это санки.'), 'название предмета озвучено («Это санки»)');
+ok(spokenIncludes('Санки.'), 'название предмета озвучено («Санки»)');
+ok(!spoken.includes('Это санки.'), 'без «Это …» — только название');
 await sleep(CLICK_DELAY);
 
 // антидребезг: два быстрых клика = одно срабатывание
@@ -121,9 +124,9 @@ await sleep(250);
 eq(spoken.length, n0 + 1, 'быстрое двойное нажатие срабатывает один раз');
 
 await tap($$('.card')[1], 'карточка «Снеговик»');
-ok(spokenIncludes('Это снеговик.'), 'озвучка «Это снеговик»');
+ok(spokenIncludes('Снеговик.'), 'озвучка «Снеговик» (без «Это»)');
 await tap($$('.card')[2], 'карточка «Снежок»');
-ok(spokenIncludes('Это снежок.'), 'озвучка «Это снежок»');
+ok(spokenIncludes('Снежок.'), 'озвучка «Снежок» (без «Это»)');
 
 // ПОВТОРИТЬ
 await tap($$('#controls .btn')[0], 'ПОВТОРИТЬ');
