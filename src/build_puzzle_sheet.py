@@ -130,7 +130,12 @@ def main():
                                 outline=CARD_BORDER, width=BORDER_W)
             y += h
             if i < 2:
-                dashed_line(d, bx + 30, bx + block_w - 30, y + GAP_INNER // 2, CUT)
+                # жирная линия реза во всю ширину + значок ножниц слева
+                ly = y + GAP_INNER // 2
+                dashed_line(d, bx, bx + block_w, ly, INK,
+                            dash=24, gap=16, width=5)
+                f_sc = ImageFont.truetype(DEJA_VU, 44)
+                d.text((bx - 54, ly - 30), '✂', font=f_sc, fill=INK)
                 y += GAP_INNER
 
     # ——— инструкция для взрослого (всегда две строки)
