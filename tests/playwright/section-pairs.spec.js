@@ -2,7 +2,7 @@
 const { test, expect } = require('@playwright/test');
 const { open, spoken, runSection, solveLevel, nextVisible, clickNext } = require('./utils');
 
-const SI = 7;
+const SI = 8;
 const LEVELS = 4;
 
 test('раздел «Найди пару»: все уровни открываются и решаются', async ({ page }) => {

@@ -56,6 +56,7 @@ async function solveLevel(page) {
     const clicked = await page.evaluate((step) => {
       const notOk = (c) =>
         !c.classList.contains('ok') &&
+        !c.classList.contains('gone') &&
         !c.classList.contains('qcard') &&
         !c.classList.contains('scene-pic');
       const tiles = [...document.querySelectorAll('.pool-tile')].filter(

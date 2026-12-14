@@ -108,6 +108,7 @@ async function solveLevel() {
     }
     const cards = $$('.scene .card').filter((c) =>
       !c.classList.contains('ok') &&
+      !c.classList.contains('gone') &&
       !c.classList.contains('qcard') &&
       !c.classList.contains('scene-pic'));
     const tiles = $$('.pool-tile').filter((t) => !t.classList.contains('used'));
@@ -126,13 +127,13 @@ eq($$('.showcase .mini').length, 10, 'полоса-витрина: 10 карти
 const startBtn = $$('.start-btn')[0];
 ok(!!startBtn && /ВСЕ \d+ УРОВНЕЙ ПО ПОРЯДКУ/.test(startBtn.textContent),
   'кнопка «ВСЕ N УРОВНЕЙ ПО ПОРЯДКУ»');
-eq(APP.totalLevels, 32, 'всего32 уровня (28 старых +4 новых)');
+eq(APP.totalLevels, 34, 'всего34 уровня (28 старых +4 пары +2 сезона)');
 ok(allImgsOk(), 'на старте все картинки — встроенные data:image/webp');
 const verEl = $('.version');
 ok(!!verEl, 'метка сборки на экране');
 eq(verEl.textContent, APP.version, 'метка сборки совпадает с меткой движка');
 ok(/^v\d+ · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(APP.version), 'формат «v9 · 12.11.2026 23:55»');
-ok(APP.voiceKeys.length >= 30, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
+ok(APP.voiceKeys.length >= 37, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
 ok(APP.imgKeys.length >= 21, 'в сборку встроены картинки: ' + APP.imgKeys.length);
 const needClips = [
   'катается на санках', 'лепит снеговика', 'играет в снежки',
@@ -140,7 +141,9 @@ const needClips = [
   'ура снеговик готов', 'шар', 'голова', 'нос',
   'тень', 'найди предмет по звуку', 'соедини предмет и тень',
   'соедини звук и предмет', 'правильно санки молодец',
-  'правильно снеговик молодец', 'молодец', 'попробуй ещё', 'смотри', 'слушай'
+  'правильно снеговик молодец', 'молодец', 'попробуй ещё', 'смотри', 'слушай',
+  'мороженое', 'солнце', 'тюльпан', 'зонт', 'птенец',
+  'нажми на зимние предметы', 'все зимние найдены молодец'
 ];
 for (const k of needClips) {
   ok(APP.voiceKeys.includes(k), 'MP3-клип есть: ' + k);
@@ -284,9 +287,35 @@ await tap(diffChip2, 'вернуть «Начальный»');
 eq($$('.start .settings .chip').some((c) => c.textContent === 'Начальный'), true, 'сложность снова «Начальный»');
 
 /* ================= ЧТО НУЖНО ДЛЯ ИГРЫ ================= */
+console.log('\n=== ТОЛЬКО ЗИМНИЕ (сезоны) ===');
+APP.go('task', 3, 0);
+await sleep(50);
+eq($$('.season-item').length, 8, 'первый уровень: восемь раскиданных предметов');
+const byLabel = (t) => $$('.season-item').find((c) => c.textContent.includes(t));
+ok(!!byLabel('Песок') && !!byLabel('Тюльпан') && !!byLabel('Санки'),
+  'в поле летние, весенние и зимние предметы');
+// лишний предмет — испаряется, но озвучивается
+await tap(byLabel('Песок'), 'песок — не зимний');
+ok(byLabel('Песок').classList.contains('gone'), 'летний предмет испарился');
+ok(spokenIn('Песок.'), 'исчезающий предмет озвучен');
+eq(nextShown(), false, 'ДАЛЬШЕ ещё нет, пока не найдены зимние');
+// зимние — зелёные, правильный отклик
+await tap(byLabel('Санки'), 'санки — зимние');
+ok(byLabel('Санки').classList.contains('ok'), 'зимний предмет зелёный с ✓');
+ok(spokenSome((t) => t.includes('Молодец')), 'правильный отклик «Молодец!»');
+await tap(byLabel('Снежок'), 'снежок — зимние');
+await tap(byLabel('Шапка'), 'шапка — зимние');
+ok(nextShown(), 'все зимние найдены — ДАЛЬШЕ');
+await tap(nextBtn(), 'ДАЛЬШЕ');
+// второй уровень: девять предметов, четыре зимних
+eq($$('.season-item').length, 9, 'второй уровень: девять предметов');
+await solveLevel();
+ok(nextShown(), 'второй уровень решён');
+await tap(nextBtn(), 'ДАЛЬШЕ');
+
 console.log('\n=== ЧТО НУЖНО ДЛЯ ИГРЫ? ===');
 const spokenAtOpen4 = spoken.length;
-APP.go('task', 3, 0);
+APP.go('task', 4, 0);
 await sleep(50);
 eq($('.qtext').textContent, 'На чём катаются?', 'вопрос текстом');
 eq(spoken.length, spokenAtOpen4, 'вопрос не озвучен автоматически');
@@ -297,7 +326,7 @@ eq($$('.scene .card').length, 2, 'два варианта');
 /* ================= ПОМОГИ СНЕГОВИКУ ================= */
 console.log('\n=== ПОМОГИ СНЕГОВИКУ ===');
 const spokenAtOpen5 = spoken.length;
-APP.go('task', 4, 0);
+APP.go('task', 5, 0);
 await sleep(50);
 eq($$('.pool-tile').length, 6, 'шесть деталей');
 ok(!$('.part-base').classList.contains('hidden'), 'нижний шар на сцене');
@@ -349,7 +378,7 @@ ok($('.progress') && $('.progress').textContent.includes('1'), '«Ещё раз�
 
 /* ================= ГДЕ НАХОДИТСЯ / СВОБОДНОЕ ================= */
 console.log('\n=== ГДЕ НАХОДИТСЯ ===');
-APP.go('task', 5, 0);
+APP.go('task', 6, 0);
 await sleep(50);
 eq($$('.scene > .card').length, 1, 'большая сцена сверху');
 eq($$('.scene .cards .card').length, 2, 'два варианта');
@@ -357,7 +386,7 @@ await tap($('.qrow .play-btn'), '▶');
 ok(spokenIn('Покажи снеговика'), '▶ читает вопрос');
 
 console.log('\n=== СВОБОДНОЕ ИЗУЧЕНИЕ ===');
-APP.go('task', 6, 0);
+APP.go('task', 7, 0);
 await sleep(50);
 eq($$('.scene .card').length, 7, 'семь картинок');
 await tap($$('.scene .card')[0], 'свободное: санки');
@@ -417,7 +446,7 @@ ok($('.progress').textContent.includes('4'), 'сквозной прогресс 
 eq($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'), false,
   'на границе раздела — ДАЛЬШЕ, а не ЗАВЕРШИТЬ');
 // последний уровень всего запуска (последний раздел — «Найди пару»,4 уровня)
-APP.go('task', 7, 3, true);
+APP.go('task', 8, 3, true);
 await sleep(50);
 await solveLevel();
 ok($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'),
@@ -439,7 +468,7 @@ eq(APP.state.run, false, 'на финале сквозной режим сбро
 
 /* ================= РАЗДЕЛ «НАЙДИ ПАРУ» (8-й) ================= */
 console.log('\n=== НАЙДИ ПАРУ: ЗВУК, ТЕНЬ, ЛИНИИ ===');
-APP.go('task', 7, 0);
+APP.go('task', 8, 0);
 await sleep(50);
 eq($$('.audio-sample').length, 1, 'образец — кнопка воспроизведения слова');
 eq($$('.scene .cards .card').length, 2, 'два предмета на выбор');

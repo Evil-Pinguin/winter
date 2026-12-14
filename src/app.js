@@ -13,6 +13,8 @@
     sled: 'Санки.', snowman: 'Снеговик.', snowball: 'Снежок.', snow: 'Снег.',
     carrot: 'Морковка.', hat: 'Шапка.', hill: 'Горка.', car: 'Машинка.',
     sand: 'Песок.', child: 'Ребёнок.', eyes: 'Глаза.', buttons: 'Пуговицы.',
+    icecream: 'Мороженое.', sun: 'Солнце.', tulip: 'Тюльпан.',
+    umbrella: 'Зонт.', chick: 'Птенец.',
     sceneSledding: 'Катается на санках.', sceneBuild: 'Лепит снеговика.',
     sceneSnowballs: 'Играет в снежки.', sceneHill: 'Снеговик на горке.',
     sceneChildSled: 'Ребёнок на санках.'
@@ -21,6 +23,8 @@
     sled: 'Санки', snowman: 'Снеговик', snowball: 'Снежок', snow: 'Снег',
     carrot: 'Морковка', hat: 'Шапка', hill: 'Горка', car: 'Машинка',
     sand: 'Песок', child: 'Ребёнок', eyes: 'Глаза', buttons: 'Пуговицы',
+    icecream: 'Мороженое', sun: 'Солнце', tulip: 'Тюльпан',
+    umbrella: 'Зонт', chick: 'Птенец',
     sceneSledding: 'Катается', sceneBuild: 'Лепит', sceneSnowballs: 'Играет',
     sceneHill: 'На горке', sceneChildSled: 'На санках'
   };
@@ -74,6 +78,21 @@
         { type: 'match', q: 'Найди такую же картинку', sample: 'hat', pool: ['snow', 'snowball', 'car', 'sled'] },
         { type: 'match', q: 'Найди такую же картинку', sample: 'carrot', pool: ['sled', 'snowman', 'sand', 'snowball'] },
         { type: 'match', q: 'Найди такую же картинку', sample: 'snowman', pool: ['hill', 'sled', 'hat', 'car'] }
+      ]
+    },
+    {
+      id: 'seasons', title: 'Только зимние', sub: 'Лето, весна, зима', icon: 'snow',
+      levels: [
+        { type: 'season', q: 'Нажми на зимние предметы',
+          winter: ['sled', 'snowball', 'hat'],
+          items: ['sled', 'sand', 'snowball', 'icecream', 'hat', 'sun', 'tulip', 'umbrella'],
+          positions: [[12, 26], [36, 16], [62, 26], [87, 18], [20, 74], [45, 76], [70, 70], [90, 64]],
+          praise: 'Все зимние найдены! Молодец!' },
+        { type: 'season', q: 'Нажми на зимние предметы',
+          winter: ['snowman', 'snow', 'snowball', 'sled'],
+          items: ['snowman', 'chick', 'snow', 'tulip', 'sled', 'icecream', 'snowball', 'sun', 'sand'],
+          positions: [[10, 30], [33, 15], [57, 27], [83, 16], [15, 73], [40, 72], [64, 77], [89, 62], [48, 47]],
+          praise: 'Все зимние найдены! Молодец!' }
       ]
     },
     {
@@ -917,6 +936,53 @@
       pairs.forEach((key) => colL.append(makeItem(key, 'left')));
       rightOrder.forEach((key) => colR.append(makeItem(key, 'right')));
       scene.append(wrap);
+    }
+
+    /* --- раскиданные предметы: нажимаем только зимние,
+       лишние испаряются, зимние — зелёные с похвалой --- */
+    if (lvl.type === 'season') {
+      const winter = lvl.winter;
+      const field = h('div', { class: 'season-field' });
+      const winterEls = [];
+      let found = 0;
+      const hintNext = () => {
+        if (settings.difficulty !== 'easy') return;
+        setHint(winterEls.find((el) => !el.classList.contains('ok')) || null);
+      };
+      lvl.items.forEach((key, i) => {
+        const pos = (lvl.positions && lvl.positions[i]) || [50, 50];
+        const card = h('button', { class: 'card season-item', type: 'button' },
+          h('img', { src: imgSrc(key), alt: '' }),
+          h('span', { class: 'label' }, LABELS[key] || key),
+          h('span', { class: 'check' }, '✓'));
+        card.style.left = pos[0] + '%';
+        card.style.top = pos[1] + '%';
+        const isWinter = winter.indexOf(key) !== -1;
+        if (isWinter) winterEls.push(card);
+        guard(card, () => {
+          if (card.classList.contains('gone')) return;
+          if (card.classList.contains('ok')) { Speech.speak(NAMES[key]); return; }
+          if (isWinter) {
+            card.classList.add('ok');
+            found += 1;
+            setHint(null);
+            status.classList.remove('calm');
+            status.textContent = 'Молодец!';
+            if (found === winter.length) {
+              solve();
+              Speech.speak([NAMES[key], lvl.praise]);
+            } else {
+              Speech.speak([NAMES[key], 'Молодец!']);
+            }
+          } else {
+            card.classList.add('gone');
+            Speech.speak(NAMES[key]);
+            hintNext();
+          }
+        });
+        field.append(card);
+      });
+      scene.append(field);
     }
 
     /* подсказка для первого промаха — остаётся до успеха (уже в wrong()) */
