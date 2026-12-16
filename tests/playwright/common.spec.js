@@ -98,7 +98,7 @@ test('кнопка «ВСЕ УРОВНИЯ» идёт подряд через р
   await open(page);
   await page.click('.start-btn');
   await page.waitForTimeout(250);
-  expect(await page.evaluate(() => window.__APP.state.run)).toBe(true);
+  expect(await page.evaluate(() => !!window.__APP.state.run)).toBe(true);
   // три уровня первого раздела → не финал, а второй раздел
   for (let i = 0; i < 3; i += 1) {
     await solveLevel(page);
@@ -106,8 +106,8 @@ test('кнопка «ВСЕ УРОВНИЯ» идёт подряд через р
   }
   expect(await page.evaluate(() => window.__APP.state.sec)).toBe(1);
   expect(await page.evaluate(() => window.__APP.state.screen)).toBe('task');
-  const totalNow = await page.evaluate(() => window.__APP.totalLevels);
-  expect(await page.textContent('.progress')).toContain(String(totalNow));
+  const day1 = await page.evaluate(() => window.__APP.day1Levels);
+  expect(await page.textContent('.progress')).toContain(String(day1));
   // последний уровень всего запуска — ЗАВЕРШИТЬ, дальше финал
   await page.evaluate(() => window.__APP.go('task', 8, 3, true));
   await page.waitForTimeout(150);
@@ -143,5 +143,5 @@ test('нет прокрутки на5 размерах экрана — все �
       // добить оставшиеся уровни без строгой проверки — здесь важен размер
     }
   }
-  expect(total).toBe(34);
+  expect(total).toBe(50);
 });

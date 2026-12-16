@@ -54,6 +54,9 @@ async function solveLevel(page) {
       continue;
     }
     const clicked = await page.evaluate((step) => {
+      // задание на слоги: жмём числа-ответы
+      const nums = [...document.querySelectorAll('.syl-num')];
+      if (nums.length) { nums[step % nums.length].click(); return true; }
       const notOk = (c) =>
         !c.classList.contains('ok') &&
         !c.classList.contains('gone') &&

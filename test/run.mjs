@@ -111,6 +111,12 @@ async function solveLevel() {
       !c.classList.contains('gone') &&
       !c.classList.contains('qcard') &&
       !c.classList.contains('scene-pic'));
+    // задание на слоги: нажимаем числа, пока не появится ДАЛЬШЕ
+    const nums = $$('.syl-num');
+    if (nums.length) {
+      await tap(nums[i % nums.length], 'слоги: число-ответ');
+      continue;
+    }
     const tiles = $$('.pool-tile').filter((t) => !t.classList.contains('used'));
     const targets = tiles.length ? tiles : cards;
     if (!targets.length) break;
@@ -127,13 +133,14 @@ eq($$('.showcase .mini').length, 10, 'полоса-витрина: 10 карти
 const startBtn = $$('.start-btn')[0];
 ok(!!startBtn && /ВСЕ \d+ УРОВНЕЙ ПО ПОРЯДКУ/.test(startBtn.textContent),
   'кнопка «ВСЕ N УРОВНЕЙ ПО ПОРЯДКУ»');
-eq(APP.totalLevels, 34, 'всего34 уровня (28 старых +4 пары +2 сезона)');
+eq(APP.totalLevels, 50, 'всего50 уровней (34 Дня1 +16 слогов Дня2)');
+eq(APP.day1Levels, 34, 'День1 —34 уровня');
 ok(allImgsOk(), 'на старте все картинки — встроенные data:image/webp');
 const verEl = $('.version');
 ok(!!verEl, 'метка сборки на экране');
 eq(verEl.textContent, APP.version, 'метка сборки совпадает с меткой движка');
 ok(/^v\d+ · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(APP.version), 'формат «v9 · 12.11.2026 23:55»');
-ok(APP.voiceKeys.length >= 37, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
+ok(APP.voiceKeys.length >= 38, 'в сборку встроены MP3-фразы: ' + APP.voiceKeys.length);
 ok(APP.imgKeys.length >= 21, 'в сборку встроены картинки: ' + APP.imgKeys.length);
 const needClips = [
   'катается на санках', 'лепит снеговика', 'играет в снежки',
@@ -143,7 +150,7 @@ const needClips = [
   'соедини звук и предмет', 'правильно санки молодец',
   'правильно снеговик молодец', 'молодец', 'попробуй ещё', 'смотри', 'слушай',
   'мороженое', 'солнце', 'тюльпан', 'зонт', 'птенец',
-  'нажми на зимние предметы', 'все зимние найдены молодец'
+  'нажми на зимние предметы', 'все зимние найдены молодец', 'сколько слогов'
 ];
 for (const k of needClips) {
   ok(APP.voiceKeys.includes(k), 'MP3-клип есть: ' + k);
@@ -401,7 +408,7 @@ await tap(choose, 'Выбрать раздел');
 ok(!!$('.start'), 'вернулись на старт');
 
 /* ================= ПРОХОД ПО ВСЕМ УРОВНЯМ ================= */
-console.log('\n=== ВСЕ28 УРОВНЕЙ ПО ОЧЕРЕДИ ===');
+console.log('\n=== ВСЕ50 УРОВНЕЙ ПО ОЧЕРЕДИ ===');
 let allOk = true;
 for (let si = 0; si < APP.sections.length && allOk; si += 1) {
   for (let li = 0; li < APP.sections[si].levels.length; li += 1) {
@@ -426,13 +433,13 @@ await tap($$('.bottombar .btn3d')[0], 'ПРОПУСТИТЬ');
 ok($('.progress').textContent !== p0 || !!$('.final'), 'ПРОПУСТИТЬ всегда работает');
 
 /* ================= СКОВОЗНОЙ ЗАПУСК «ВСЕ УРОВНИЯ» ================= */
-console.log('\n=== СКОВОЗНОЙ ЗАПУСК: ВСЕ28 УРОВНЕЙ ===');
+console.log('\n=== СКОВОЗНОЙ ЗАПУСК: ДЕНЬ1,34 УРОВНЯ ===');
 APP.go('start');
 await sleep(50);
 await tap($('.start-btn'), 'ВСЕ УРОВНИЯ ПО ПОРЯДКУ');
-eq(APP.state.run, true, 'сквозной режим включён');
+eq(!!APP.state.run, true, 'сквозной режим включён');
 eq(APP.state.sec, 0, 'начали с первого раздела');
-ok($('.progress').textContent.includes(String(APP.totalLevels)), 'прогресс знаменатель — все' + APP.totalLevels);
+ok($('.progress').textContent.includes('34'), 'прогресс Дня1 — знаменатель34');
 // решаем все3 уровня первого раздела
 for (let i = 0; i < 3; i += 1) {
   await solveLevel();
@@ -442,10 +449,10 @@ for (let i = 0; i < 3; i += 1) {
 eq(APP.state.sec, 1, 'после третьего уровня автоматически ушли во второй раздел');
 eq(APP.state.lvl, 0, 'второй раздел — с первого уровня');
 ok(!!$('.qtext'), 'экран задания, а не финал раздела');
-ok($('.progress').textContent.includes('4'), 'сквозной прогресс «4 / 28»');
+ok($('.progress').textContent.includes('4'), 'сквозной прогресс «4 / 34»');
 eq($$('.bottombar .btn3d.go')[0].textContent.includes('ЗАВЕРШИТЬ'), false,
   'на границе раздела — ДАЛЬШЕ, а не ЗАВЕРШИТЬ');
-// последний уровень всего запуска (последний раздел — «Найди пару»,4 уровня)
+// последний уровень Дня1 (День1 = разделы0…8, слоги — только во Дне2)
 APP.go('task', 8, 3, true);
 await sleep(50);
 await solveLevel();
@@ -519,6 +526,58 @@ ok(!!$('.final'), 'финал раздела «Найди пару»');
 const choosePairs = $$('.final-actions .btn3d').find((b) => b.textContent.includes('Выбрать раздел'));
 await tap(choosePairs, 'Выбрать раздел');
 ok(!!$('.start'), 'вернулись на старт');
+
+/* ================= ДЕНЬ2: СЛОГИ ================= */
+console.log('\n=== ДЕНЬ2: СЛОГИ ===');
+const day2Btn = $$('.start-btn').find((b) => b.textContent.includes('ДЕНЬ2'));
+ok(!!day2Btn, 'вторая кнопка «ДЕНЬ2 · СЛОГИ» на старте');
+// разбивка слов на слоги
+eq(APP.syllables('санки').join('-'), 'сан-ки', 'слоги: санки → сан-ки');
+eq(APP.syllables('зима').join('-'), 'зи-ма', 'слоги: зима → зи-ма');
+eq(APP.syllables('снег').join('-'), 'снег', 'слоги: снег — один слог');
+eq(APP.syllables('зонт').join('-'), 'зонт', 'слоги: зонт — один слог');
+eq(APP.syllables('снеговик').join('-'), 'сне-го-вик', 'слоги: снеговик — три слога');
+eq(APP.syllables('пуговицы').join('-'), 'пу-го-ви-цы', 'слоги: пуговицы — четыре слога');
+eq(APP.syllables('тюльпан').join('-'), 'тюль-пан', 'слоги: тюльпан — тюль-пан');
+await tap(day2Btn, 'ДЕНЬ2');
+eq(APP.state.run && APP.state.run.from, 9, 'День2 начинается с раздела слогов');
+eq(APP.state.sec, 9, 'открыт раздел «Сколько слогов?»');
+eq($$('.syl-num').length, 4, 'четыре кнопки-ответа');
+eq($$('.syl-ch').length, 2, 'слово «Санки» — две части');
+await sleep(120);
+ok(spokenSome((t) => t.includes('Сколько слогов')), 'вопрос прозвучал при открытии');
+ok(spokenIn('сан'), 'слог «сан» произнесён отдельно');
+ok(spokenIn('ки'), 'слог «ки» произнесён отдельно');
+ok($$('.syl-ch.on').length >= 1, 'части слова появляются по мере произношения');
+eq(nextShown(), false, 'ДАЛЬШЕ ещё нет — ждём ответа');
+// неверный ответ
+await tap($$('.syl-num').find((b) => b.textContent === '1'), 'неверный ответ1');
+ok(spokenSome((t) => t.includes('Попробуй ещё')), 'ошибка — «Попробуй ещё»');
+eq(nextShown(), false, 'ДАЛЬШЕ не появился после ошибки');
+eq($$('.syl-num.hint').length, 1, 'подсказка подсветила верное число');
+// верный ответ
+await tap($$('.syl-num').find((b) => b.textContent === '2'), 'верный ответ2');
+ok(spokenSome((t) => t.includes('2 слога')), 'похвала: «2 слога»');
+eq($$('.syl-ch.on').length, 2, 'после ответа все слоги видны');
+ok(nextShown(), 'ДАЛЬШЕ появился');
+await tap(nextBtn(), 'ДАЛЬШЕ');
+eq(APP.state.lvl, 1, 'перешли ко второму слоговому уровню');
+eq(APP.state.run && APP.state.run.to, 10, 'День2 идёт до конца раздела');
+eq($('.progress').textContent.includes('2 / 16'), true, 'прогресс Дня2 «2 / 16»');
+// решаем весь раздел до финала
+let sylOk = true;
+for (let i = 0; i < 20 && !$('.final'); i += 1) {
+  await solveLevel();
+  if (!nextShown()) { sylOk = false; console.log('  FAIL слоги: уровень не решился'); break; }
+  await tap(nextBtn(), 'ДАЛЬШЕ в Дне2');
+}
+ok(sylOk && !!$('.final'), 'все16 слоговых уровней решены — финал Дня2');
+ok(!!$('.final'), 'финал Дня2 открылся');
+const againDay2 = $$('.final-actions .btn3d').find((b) => b.textContent.includes('Ещё раз'));
+await tap(againDay2, 'Ещё раз во Дне2');
+eq(APP.state.sec, 9, '«Ещё раз» возвращает в начало Дня2');
+eq(!!APP.state.run, true, 'сквозной режим Дня2 сохранён');
+eq(APP.state.lvl, 0, 'начали День2 заново с первого уровня');
 
 /* ================= ИТОГ ================= */
 console.log(`\n===============================\nИтого: ${pass} ok, ${fail} fail`);

@@ -849,3 +849,79 @@ body.no-captions .card .label { display: none; }
   transform: translate(-50%, -50%) scale(0.2);
   pointer-events: none;
 }
+
+/* ---------- День2: «Сколько слогов?» ---------- */
+.start-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.6vmin, 16px);
+  width: 100%;
+}
+.start-actions .start-btn { width: min(92%, 640px); }
+.start-btn.day2 {
+  background: var(--blue);
+  border-color: var(--blue);
+  border-bottom-color: var(--blue-d);
+  color: #FFFFFF;
+}
+.syl-pic { width: clamp(112px, 21vmin, 180px); }
+.syl-pic img { height: clamp(56px, 11vmin, 110px); }
+.syl-word {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(10px, 2.2vmin, 28px);
+  min-height: clamp(96px, 18vmin, 180px);
+}
+.syl-ch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  visibility: hidden;
+}
+.syl-ch.on { visibility: visible; }
+.syl-ch b {
+  font-size: clamp(46px, 10vmin, 104px);
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+.syl-ch i {
+  display: block;
+  width: 90%;
+  height: clamp(6px, 1.2vmin, 12px);
+  margin-top: clamp(6px, 1.3vmin, 14px);
+  border-radius: 999px;
+  background: var(--blue);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.syl-ch.on i { opacity: 1; }
+.syl-nums {
+  display: flex;
+  gap: clamp(8px, 1.6vmin, 18px);
+  justify-content: center;
+}
+.syl-num {
+  width: clamp(58px, 11vmin, 104px);
+  height: clamp(58px, 11vmin, 104px);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: clamp(26px, 5vmin, 48px);
+  border-radius: clamp(14px, 2.2vmin, 24px);
+}
+.syl-num.ok {
+  background: var(--green);
+  border-color: var(--green);
+  border-bottom-color: var(--green-d);
+  color: #FFFFFF;
+}
+.syl-num.hint {
+  border-color: var(--yellow);
+  border-bottom-color: var(--yellow-d);
+  animation: hintpulse 1.3s ease-in-out infinite;
+}

@@ -31,6 +31,12 @@
 
   const SHOWCASE = ['sled', 'snowman', 'snowball', 'snow', 'carrot', 'hat', 'hill', 'car', 'sand', 'child'];
 
+  /* Слова для задания «Сколько слогов?» (День2) — все существительные
+     из NAMES; «мороженое» (5 слогов) слишком сложно для первого уровня. */
+  const SYLL_WORDS = ['sled', 'snowman', 'snowball', 'snow', 'carrot', 'hat',
+    'hill', 'car', 'sand', 'child', 'eyes', 'buttons', 'sun', 'tulip',
+    'umbrella', 'chick'];
+
   const PECS_CARDS = [
     { label: 'Смотри', img: 'pecs_look' },
     { label: 'Слушай', img: 'pecs_listen' },
@@ -135,10 +141,18 @@
         { type: 'shadowline', q: 'Соедини предмет и тень', pairs: ['sled', 'snowman', 'carrot'], praise: 'Все пары найдены! Молодец!' },
         { type: 'soundline', q: 'Соедини звук и предмет', pairs: ['hat', 'snowball', 'car'], praise: 'Все пары найдены! Молодец!' }
       ]
+    },
+    {
+      id: 'syllables', title: 'Сколько слогов?', sub: 'Послушай и сосчитай', icon: 'child',
+      levels: SYLL_WORDS.map((w) => ({
+        type: 'syllables', q: 'Сколько слогов?', word: w, praise: 'Молодец!'
+      }))
     }
   ];
 
   const TOTAL_LEVELS = SECTIONS.reduce((n, s) => n + s.levels.length, 0);
+  const SYLL_INDEX = SECTIONS.findIndex((s) => s.id === 'syllables');
+  const DAY1_LEVELS = TOTAL_LEVELS - SECTIONS[SYLL_INDEX].levels.length;
 
   /* ---------- Настройки ---------- */
   const RATES = [0.72, 0.82, 1.0];
@@ -167,6 +181,32 @@
       .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  /* Разбивка слова на слоги: ядро слога — гласная; один согласный уходит
+     в следующий слог (зи|ма), в группе согласных граница — перед
+     последним (сан|ки). Считаем столько же слогов, сколько гласных. */
+  const VOWELS = 'аеёиоуыэюя';
+  function syllables(word) {
+    const w = normalize(word);
+    const idx = [];
+    for (let i = 0; i < w.length; i += 1) {
+      if (VOWELS.indexOf(w[i]) !== -1) idx.push(i);
+    }
+    if (idx.length < 2) return [w];
+    const parts = [];
+    let start = 0;
+    for (let k = 0; k < idx.length - 1; k += 1) {
+      const cons = [];
+      for (let i = idx[k] + 1; i < idx[k + 1]; i += 1) {
+        if (VOWELS.indexOf(w[i]) === -1) cons.push(i);
+      }
+      const boundary = cons.length ? cons[cons.length - 1] : idx[k + 1];
+      parts.push(w.slice(start, boundary));
+      start = boundary;
+    }
+    parts.push(w.slice(start));
+    return parts.filter((p) => p.length);
   }
 
   const Speech = (function () {
@@ -262,18 +302,25 @@
       });
     }
 
-    function speak(list) {
+    /** speak(list, onEach, onDone): произносит фразы по очереди.
+     *  onEach(text, i) — вызывается перед каждой фразой (для синхронного
+     *  показа слогов), onDone — после последней, если не прервано. */
+    function speak(list, onEach, onDone) {
       const texts = (Array.isArray(list) ? list : [list])
         .map((t) => String(t == null ? '' : t).trim()).filter(Boolean);
       if (!texts.length) return;
       stop();
       const my = ++token;
       (async () => {
+        let i = 0;
         for (const t of texts) {
           if (my !== token) return;
+          if (onEach) { try { onEach(t, i); } catch (e) { /* ignore */ } }
+          i += 1;
           await clipOne(t);
           if (my !== token) return;
         }
+        if (onDone && my === token) { try { onDone(); } catch (e) { /* ignore */ } }
       })();
     }
 
@@ -342,14 +389,30 @@
   const state = { screen: 'start', sec: 0, lvl: 0, run: false };
   const app = document.getElementById('app');
 
+  function sumLevels(a, b) {
+    let n = 0;
+    for (let i = a; i < b; i += 1) n += SECTIONS[i].levels.length;
+    return n;
+  }
+
+  /** normRun: true — «День1» (все разделы до слогов), объект {from,to}
+   *  — произвольный диапазон (День2 = только слоги), иначе false. */
+  function normRun(run) {
+    if (run === true) return { from: 0, to: SYLL_INDEX };
+    if (run && typeof run === 'object') return { from: run.from, to: run.to };
+    return false;
+  }
+  function runBase() { return state.run ? sumLevels(0, state.run.from) : 0; }
+  function runLen() { return state.run ? sumLevels(state.run.from, state.run.to) : 0; }
+
   /** go(screen, sec, lvl, run): run=true — сквозной запуск «ВСЕ УРОВНИЯ»
-   *  (разделы идут подряд, финал один — после последнего раздела). */
+   *  (разделы идут подряд, финал — после последнего раздела запуска). */
   function go(screen, sec, lvl, run) {
     Speech.stop();
     state.screen = screen;
     if (sec != null) state.sec = sec;
     if (lvl != null) state.lvl = lvl;
-    state.run = run === true;
+    state.run = normRun(run);
     render();
   }
 
@@ -487,10 +550,19 @@
     });
     root.append(grid);
 
+    const actions = h('div', { class: 'start-actions' });
     const startBtn = h('button', { class: 'btn3d go start-btn', type: 'button' },
-      'ВСЕ ' + TOTAL_LEVELS + ' УРОВНЕЙ ПО ПОРЯДКУ ▶');
+      'ВСЕ ' + DAY1_LEVELS + ' УРОВНЕЙ ПО ПОРЯДКУ ▶');
     guard(startBtn, () => go('task', 0, 0, true));
-    root.append(startBtn);
+    actions.append(startBtn);
+
+    /* День2: задания на количество слогов */
+    const day2Btn = h('button', { class: 'btn3d primary start-btn day2', type: 'button' },
+      'ДЕНЬ2 · СЛОГИ ▶');
+    guard(day2Btn, () => go('task', SYLL_INDEX, 0,
+      { from: SYLL_INDEX, to: SECTIONS.length }));
+    actions.append(day2Btn);
+    root.append(actions);
 
     root.append(h('div', { class: 'version', text: BUILD_MARK }));
 
@@ -542,7 +614,7 @@
     const lastInSection = state.lvl === sec.levels.length - 1;
     // «ЗАВЕРШИТЬ» — только финал раздела (обычный режим) или самый последний
     // уровень всего сквозного запуска; иначе — «ДАЛЬШЕ»
-    const finishHere = lastInSection && (!state.run || state.sec === SECTIONS.length - 1);
+    const finishHere = lastInSection && (!state.run || state.sec === state.run.to - 1);
 
     /* верхняя панель: дом, назад, прогресс, настройки */
     const home = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'В меню' }, '🏠');
@@ -550,14 +622,15 @@
     const back = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'Назад' }, '←');
     guard(back, () => {
       if (state.lvl > 0) go('task', state.sec, state.lvl - 1, state.run);
-      else if (state.run && state.sec > 0) {
-        go('task', state.sec - 1, SECTIONS[state.sec - 1].levels.length - 1, true);
+      else if (state.run && state.sec > state.run.from) {
+        go('task', state.sec - 1, SECTIONS[state.sec - 1].levels.length - 1, state.run);
       } else go('start');
     });
     const gear = h('button', { class: 'btn3d icon-btn', type: 'button', title: 'Настройки' }, '⚙');
     guard(gear, () => openSettings());
     const progressEl = state.run
-      ? h('div', { class: 'progress' }, h('b', {}, String(globalIndex() + 1)), ' / ' + String(TOTAL_LEVELS))
+      ? h('div', { class: 'progress' },
+        h('b', {}, String(globalIndex() - runBase() + 1)), ' / ' + String(runLen()))
       : h('div', { class: 'progress' }, h('b', {}, String(state.lvl + 1)), ' / ' + sec.levels.length);
     app.append(h('div', { class: 'topbar' }, home, back, progressEl, gear));
 
@@ -567,7 +640,8 @@
     /* строка вопроса + ▶ */
     const qtext = h('div', { class: 'qtext' }, lvl.q);
     const play = h('button', { class: 'play-btn', type: 'button', 'aria-label': 'Прочитать вопрос' }, '▶');
-    guard(play, () => Speech.speak(qtext.textContent));
+    let playSeq = null; // задание «Сколько слогов?»: ▶ повторяет разбивку по слогам
+    guard(play, () => { if (playSeq) playSeq(); else Speech.speak(qtext.textContent); });
     app.append(h('div', { class: 'qrow' }, play, qtext));
 
     /* сцена */
@@ -985,6 +1059,58 @@
       scene.append(field);
     }
 
+    /* --- слоги: слово звучит по слогам, под каждым слогом появляется
+       чертушка-линия; ребёнок считает линии и нажимает число --- */
+    if (lvl.type === 'syllables') {
+      const parts = syllables(NAMES[lvl.word] || lvl.word); // русское слово, а не ключ
+      const answer = parts.length;
+
+      const pic = picCard(lvl.word, {
+        small: true, cls: 'syl-pic',
+        onTap: () => Speech.speak(NAMES[lvl.word]),
+        onHover: () => Speech.speak(NAMES[lvl.word])
+      });
+      const wordRow = h('div', { class: 'syl-word' });
+      const chunks = parts.map((p) => {
+        const c = h('span', { class: 'syl-ch' }, h('b', {}, p.toUpperCase()), h('i', {}));
+        wordRow.append(c);
+        return c;
+      });
+      const nums = h('div', { class: 'syl-nums' });
+      const btns = [1, 2, 3, 4].map((n) => {
+        const b = h('button', { class: 'btn3d syl-num', type: 'button' }, String(n));
+        guard(b, () => pick(n, b));
+        nums.append(b);
+        return b;
+      });
+      scene.append(pic, wordRow, nums);
+
+      function reveal(i) { if (chunks[i]) chunks[i].classList.add('on'); }
+      function revealAll() { chunks.forEach((c) => c.classList.add('on')); }
+      playSeq = () => {
+        chunks.forEach((c) => c.classList.remove('on'));
+        Speech.speak([lvl.q].concat(parts), (t, i) => {
+          if (i > 0) reveal(i - 1); // вопрос — без показа, слоги — по одному
+        });
+      };
+      function pick(n, b) {
+        if (solved) { Speech.speak(NAMES[lvl.word]); return; }
+        if (n === answer) {
+          revealAll();
+          b.classList.add('ok');
+          solve();
+          Speech.speak([NAMES[lvl.word],
+            n + ' ' + (n === 1 ? 'слог' : 'слога') + '.', lvl.praise]);
+        } else {
+          status.classList.add('calm');
+          status.textContent = 'Попробуй ещё.';
+          setHint(btns[answer - 1]);
+          Speech.speak(['Попробуй ещё.'], null, () => playSeq());
+        }
+      }
+      playSeq(); // автопроигрывание при открытии уровня
+    }
+
     /* подсказка для первого промаха — остаётся до успеха (уже в wrong()) */
   }
 
@@ -995,9 +1121,9 @@
       go('task', state.sec, state.lvl + 1, state.run);
     } else {
       markSectionDone(sec);
-      if (state.run && state.sec + 1 < SECTIONS.length) {
+      if (state.run && state.sec + 1 < state.run.to) {
         // сквозной запуск: следующий раздел сразу, без возврата в меню
-        go('task', state.sec + 1, 0, true);
+        go('task', state.sec + 1, 0, state.run);
       } else {
         go('final', null, null, state.run);
       }
@@ -1032,6 +1158,7 @@
       if (l.target && keys.indexOf(l.target) === -1) keys.push(l.target);
       if (l.sample && keys.indexOf(l.sample) === -1) keys.push(l.sample);
       if (l.scene && keys.indexOf(l.scene) === -1) keys.push(l.scene);
+      if (l.word && keys.indexOf(l.word) === -1) keys.push(l.word);
       if (l.type === 'build') ['snowman', 'hat', 'carrot'].forEach((k) => { if (keys.indexOf(k) === -1) keys.push(k); });
     });
     const parade = h('div', { class: 'parade' });
@@ -1043,7 +1170,9 @@
     root.append(parade);
 
     const again = h('button', { class: 'btn3d', type: 'button' }, 'Ещё раз');
-    guard(again, () => (state.run ? go('task', 0, 0, true) : go('task', state.sec, 0)));
+    guard(again, () => (state.run
+      ? go('task', state.run.from, 0, state.run)
+      : go('task', state.sec, 0)));
     const choose = h('button', { class: 'btn3d primary', type: 'button' }, 'Выбрать раздел');
     guard(choose, () => go('start'));
     root.append(h('div', { class: 'final-actions' }, again, choose));
@@ -1072,9 +1201,12 @@
     state: state,
     go: go,
     startRun: () => go('task', 0, 0, true),
+    startDay2: () => go('task', SYLL_INDEX, 0, { from: SYLL_INDEX, to: SECTIONS.length }),
+    syllables: syllables,
     voiceKeys: typeof VOICE !== 'undefined' ? Object.keys(VOICE) : [],
     imgKeys: typeof IMG !== 'undefined' ? Object.keys(IMG) : [],
     totalLevels: TOTAL_LEVELS,
+    day1Levels: DAY1_LEVELS,
     sections: SECTIONS
   };
 })();
